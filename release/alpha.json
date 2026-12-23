@@ -1,0 +1,12 @@
+{
+  "tag": "v0.1.0-alpha.1",
+  "package": "lab.dotbridge",
+  "versionName": "0.1.0-test",
+  "versionCode": 1,
+  "minSdk": 29,
+  "targetSdk": 35,
+  "apkBytes": 53712,
+  "apkSha256": "3c7747ddf4416fee0ab90fb90f783a5acf718ea28b3974137935552d8d8ee73b",
+  "signerSha256": "864d74a8e2903717d7e186b305f70f927196c25d3597b0999e94c9d647da5039",
+  "unsignedSha256": "ca50fcb05bb39aaaf859ac2b6218616a59ae0baa4a72534d4fe67610e87ea9b2"
+}

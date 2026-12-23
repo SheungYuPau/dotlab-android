@@ -1,0 +1,69 @@
+DotLab  v0.1.0-alpha.1
+手机验收单 / Phone checklist
+
+仅限虚构样例。没有合适的空目录就停止。所有步骤由测试者本人决定。
+Use fictional data only. Stop if a safe, empty test folder is unavailable.
+
+[ ] 安装前 / Before installation
+核对 APK 的 SHA-256、包名和签名，再由本人决定是否安装。不要关闭系统防护。
+Verify the APK digest, package and signer. Keep device protections enabled.
+Package  lab.dotbridge    Version  0.1.0-test (1)    Android 10+
+APK SHA-256
+3c7747ddf4416fee0ab90fb90f783a5acf718ea28b3974137935552d8d8ee73b
+Signing certificate SHA-256
+864d74a8e2903717d7e186b305f70f927196c25d3597b0999e94c9d647da5039
+
+[ ] 分享或粘贴 / Share or paste
+只复制下一行。确认预览的编号和正文，未点确认时应无新文件。
+Copy only this line. Verify the preview. There should be no write yet.
+
+dot A7K4N6P9 虚构：月球图书馆每周三借出一朵云。
+
+如果第二次分享仍显示旧页面，先结束上次试写，再贴入原行。
+If a warm share shows an old preview, finish the session and paste the original line.
+
+[ ] 目录 / Folder
+在设备共享存储里，只选 Documents/DotLab/DotTest 这个空子目录。
+独立、不同步、无其他写入者。不要选上层目录、真实库、云盘或 App storage。
+Select only the empty DotTest child in Documents/DotLab/DotTest.
+Use local, disposable shared storage with sync off and no other writers.
+Do not select its parent, a real vault, cloud storage or App storage.
+
+[ ] 写入和读回 / Write and read back
+点“确认写入并读回”。必须看到下列文件名和准确的正文。
+Confirm once. Expect VERIFIED and one file, Idea-A7K4N6P9.md.
+Only the following sentence is stored, UTF-8, 51 bytes, no trailing newline.
+
+虚构：月球图书馆每周三借出一朵云。
+
+Expected receipt / 预期回执
+VERIFIED dot A7K4N6P9 bytes=51 sha256=a2679b49c70cbbbb88b60b9ba4f392567f5f90b7c9ebdb3956be8dd829f9cb6d
+
+[ ] 复核 / Replay
+点“复核原请求（不重写）”，再退出、重新送入同一行，按原入口重选原目录。
+每次应为 REPLAY_VERIFIED。用文件管理器核实只有一份，正文和修改时间不变。
+Tap the recheck button. Reopen the app and repeat the exact line and folder.
+Expect REPLAY_VERIFIED, the same digest and one unchanged file, including modification time.
+
+[ ] 可选打开 / Optional viewing
+只用已有权限能访问的独立 DotLab 测试库，存储方式必须是 Device storage。
+点“在 Obsidian 打开同一条”。仅在屏幕上核对库名、标题 A7K4N6P9 与完整正文后才算通过。
+若没有合适的库，可用已有本地查看器打开同一文件，单独记录。不要增加权限。
+Use the same existing throwaway Device storage vault in Obsidian.
+Tap the separate open button. Check DotLab, title ID A7K4N6P9 and every character.
+An ordinary viewer only verifies the general file path. Do not grant more access.
+
+Record one / 只勾实际到达的状态
+[ ] 未点击 / Waiting for tap
+[ ] OPEN_DISPATCHED / 仅已请求打开，尚未目视核对
+[ ] 普通查看器实际显示 / Seen in an ordinary viewer only
+[ ] Obsidian 实际显示同一笔记 / Same note seen in Obsidian
+[ ] 未验证或失败 / Unverified or failed
+
+[ ] 安全退出 / Finish
+文件或授权异常时停止。不要清数据、改编号或增加权限重试。先人工核对已有文件。
+点“结束本次试写”。卸载会清除去重记录，共享文件保留，由本人单独清理。
+On errors stop and inspect the file. Never bypass a denial. Finish the session.
+Uninstalling removes the replay journal. Remove only the test file separately if desired.
+只报告测试状态或合成回执，不提供账号、真实路径、截图或笔记。
+Report only synthetic results. Keep actual paths, screenshots, accounts and notes private.

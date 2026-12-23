@@ -1,0 +1,67 @@
+name: CI
+on:
+  push:
+  pull_request:
+  merge_group:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  attribution:
+    name: Commit attribution
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Inspect all reachable commits with the base checker on PRs
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request || "$GITHUB_EVENT_NAME" == merge_group ]]; then
+            [[ "$BASE" =~ ^[0-9a-f]{40}$ ]]
+            git show "$BASE:tools/attribution.py" > "$RUNNER_TEMP/check-attribution.py"
+            python3 -I "$RUNNER_TEMP/check-attribution.py"
+          else
+            python3 -I tools/attribution.py
+          fi
+  build:
+    name: Build and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test and rebuild twice without keys
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          if [[ ! -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" || ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ]]; then
+            sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          fi
+          if [[ "$GITHUB_REF" == refs/tags/v0.1.0-alpha.1 ]]; then
+            bash tools/ci.sh --alpha
+          else
+            bash tools/ci.sh
+          fi
+  framework:
+    name: Android framework
+    if: github.ref == 'refs/tags/v0.1.0-alpha.1' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test Android APIs using pinned Robolectric dependencies
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ]]; then
+            sdkmanager 'platforms;android-35'
+          fi
+          python3 -B tests/framework/run.py --prepare
+          python3 -B tests/framework/run.py
