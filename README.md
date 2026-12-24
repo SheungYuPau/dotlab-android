@@ -1,42 +1,53 @@
-# DotLab for Android
+# DotLab Pilot for Android
 
-[简体中文](README.zh-CN.md) · [Phone checklist](docs/ACCEPTANCE.txt) · [Build and verify](docs/BUILD.md) · [Test evidence](docs/EVIDENCE.md)
+[简体中文](README.zh-CN.md) · [Download the test APK](https://github.com/SheungYuPau/dotlab-android/releases/download/v0.2.0-alpha.1/DotLab-v0.2.0-alpha.1.apk) · [Six release assets](https://github.com/SheungYuPau/dotlab-android/releases/tag/v0.2.0-alpha.1) · [Evidence](docs/EVIDENCE.md)
 
-DotLab lets you review one fictional sentence, choose a disposable folder and save a Markdown note on your phone. It closes the file, opens it again and compares every byte. Repeat the same request to check the original file without writing it again.
+**v0.2.0-alpha.1 · Experimental · Use synthetic data only.** Pick one folder on Android. Create a fictional note, independently re-read it, or edit a small Markdown page and test the generated HTML on the device. An optional private companion lets a trusted, paired tool work inside a short grant. No PC, vault plugin, cloud account or companion is needed for the offline editor. The app UI is in Simplified Chinese.
 
-**Experimental prerelease · v0.1.0-alpha.1**
+The private link has been exercised with a real Android emulator and a Codex CLI tool client on an isolated host. It needs a reachable, user-controlled endpoint. No public relay is provided. **Installing the APK does not connect Dot, a ChatGPT account or an external cloud agent to your phone.** A physical handset, Android Obsidian showing the intended note, cross-network use and power consumption still require confirmation.
 
-Android 10 or newer (API 29+), Chinese interface. The Android package is `lab.dotbridge`, version `0.1.0-test` (1). The tag preserves the exact test-signed APK used for the emulator checks. There is no production signing key or in-place upgrade promise.
+On Android 15 and 16 emulators the official Obsidian app received the exact two links copied from the desktop client, including a Chinese folder name. The desktop client reopened both notes. Mobile display failed in these emulator tests. A successful app launch alone does not confirm the note. [See the separate checks](docs/EVIDENCE.md#uri-and-real-client-check).
 
-[Download the test APK](https://github.com/SheungYuPau/dotlab-android/releases/download/v0.1.0-alpha.1/DotLab-v0.1.0-alpha.1.apk) · [Release and checksums](https://github.com/SheungYuPau/dotlab-android/releases/tag/v0.1.0-alpha.1)
+<details>
+<summary>Check the signed APK and test certificate</summary>
 
-### Before installing
-
-Use only the signed release asset. Verify the SHA-256 below and the [signing certificate](docs/BUILD.md). Keep Android protection enabled. If your device allows a one-time install from your chosen source, confirm it personally and revoke that installer permission afterwards. Stop if a signature conflict or device policy blocks installation. No root, debugging, account, network or all-files permission is needed.
-
-```text
-3c7747ddf4416fee0ab90fb90f783a5acf718ea28b3974137935552d8d8ee73b
-```
-
-### Try one note
-
-1. Use a new, unsynced, disposable `Documents/DotLab/DotTest` in shared device storage. Never pick a vault root, a real notes folder or Obsidian App storage.
-2. Paste this exact line into **试写 · DotLab**, or share it as plain text. Check the preview every time. Receiving a share only proposes an action.
+One-off test certificate valid 2026-12-24 07:33:37 to 2027-12-24 07:33:37 UTC. Keep the older installation. A different signer cannot update Pilot in place.
 
 ```text
-dot A7K4N6P9 虚构：月球图书馆每周三借出一朵云。
+DotLab-v0.2.0-alpha.1.apk   160,208 bytes
+APK SHA-256
+f4b85b3a95c5e84fad0dceffd2d26b90e1a17ca3e0d5b22f32338b1cd13a1d8b
+Certificate SHA-256
+94b92d40604e78fbeae906c105435a2dcfc74ea4d04a189b1da49635e1d0c5f7
 ```
 
-3. Tap **选择 DotTest 子目录** and grant the system picker access to just the empty `DotTest` child. Confirm the displayed destination, then tap **确认写入并读回**. Only the 51-byte sentence from `虚构：` onwards goes into `Idea-A7K4N6P9.md`.
-4. Tap **复核原请求（不重写）**. Check for one unchanged file and `REPLAY_VERIFIED`. After restarting, use the identical request and select the same folder through the same picker route.
-5. If the **same**, already accessible throwaway `DotLab` vault exists in Obsidian Device storage, tap **在 Obsidian 打开同一条**. Check the vault, ID in the title and exact text on screen. Skip this step if more permissions would be needed.
+</details>
 
-The app has no remote control channel, cloud client or automatic return path. The labels `dot`, `chat` and `codex` carry no authority. Share or paste manually, then copy the receipt only if you choose. [Read the safety limits and recovery instructions](SECURITY.md).
+## First run
 
-### Results and removal
+1. Use Android 10 or newer with a stock local Android file picker. Verify the [APK and certificate](docs/BUILD.md) before installing. If your browser cannot hand off the APK, open the downloaded file in the system file manager. Follow your own installation policy. Stop if Android blocks the file. Do not disable device protections.
+2. Keep the earlier [offline alpha](https://github.com/SheungYuPau/dotlab-android/releases/tag/v0.1.0-alpha.1) installed if you use it. Pilot uses `lab.dotbridge.pilot` with a different one-off test signer. It installs alongside `lab.dotbridge`. Permissions, private receipts, drafts and keys are separate. Do not reuse the old test folder or uninstall anything to force an upgrade.
+3. Create a **new, disposable, unsynced** subfolder such as `Documents/OrbitLab/Cloud-02`. No real vaults. Open **笔记** → **填入虚构示例** → **选择读写目录**. Choose only the final child. **记住此目录及所选模式，直到撤回** is optional. For a read-only trial, select **选择只读目录** and read a known synthetic source on **项目**.
+4. Check the destination and proposal. Tap **确认写入并读回**. Expect one `Idea-A7K4N6P9.md` with a 51-byte UTF-8 body. Tap again. Expect a verified replay with no rewrite. Check the visible file independently. [Full acceptance checklist](docs/ACCEPTANCE.txt).
+5. Optional [Obsidian](https://obsidian.md/help/uri) test only with an **already accessible, disposable Device storage vault**. Use its name and tap **在 Obsidian 打开**. Check the exact folder, title marker and body. An app launch is only a dispatch. If you have no such vault, use a plain viewer and leave the integration unverified.
 
-File checks passed on Android 10 and 14 emulators. One emulator reached the official Obsidian activity. The note itself was never seen there. Physical-device storage, visible Obsidian content, voice-to-file handoff and battery impact remain unverified. Some Android providers return unsupported folder IDs.
+## Four tabs
 
-To stop, tap **结束本次试写**. Uninstall DotLab to remove the app and its local replay journal. The shared test file stays on the device. Check it before manually removing only the disposable test material. Clearing app data or changing installation resets replay history.
+| Tab | What you can do |
+| --- | --- |
+| **笔记** · Note | Share plain text, paste, or use the built-in sample. Only an explicit tap writes. Save the current proposal and receipt encrypted for up to 30 minutes if recovery after process death is needed. |
+| **项目** · Project | Work on a small local `.md` or `.txt` source. Test a `# Title` document and build a static HTML sibling. Revisions preserve the original. No command execution or external build system. |
+| **连接** · Connection | Approve a paired host, purpose, rights and 5/15/30-minute task. Default foreground only. Optional visible background transfer. Stop, revoke, forget pairing and inspect recent operations. |
+| **应用** · Apps | Choose optional suggestions and see the minimum rights. Obsidian open and Android plain-text sharing require a current version and local review. No automatic sending. |
 
-[Contributing](CONTRIBUTING.md) · [MIT License](LICENSE) · [Dependencies](THIRD_PARTY.md) · [Release process](docs/RELEASE.md)
+## Private bridge
+
+The phone initiates pinned TLS 1.3 to a single trusted companion. A local client can call ten fixed MCP tools over stdio. No inbound listener on Android. File operations within a grant can proceed without repeated copying or reselecting a remembered directory. Never connect a shared client or account. Inputs and results may reach the chosen host and its tools.
+
+Read the [security model](SECURITY.md), [client support and trade-offs](docs/ROUTES.md) and [pairing guide](docs/BRIDGE.md) first. For the first test, approve only PROBE and run `python3 -IB bridge/check.py --probe` on the trusted host. No folder is needed. Stop and grant file operations separately for the [fixed-file check](docs/BRIDGE.md#one-command-acceptance-on-the-trusted-host). A failed or interrupted write may leave a new partial file. Inspect it and keep the original ID. Pilot does not overwrite or remove it.
+
+## Stop or roll back
+
+Stop any task. Revoke the directory and forget pairing on both ends. Preserve any test files you need. You can return to the separate old app without removing Pilot. Removing Pilot can destroy private keys and deduplication history. The shared test files stay where you created them. A future file signed with another key cannot update this package in place.
+
+[Build and verify](docs/BUILD.md) · [Release checks](docs/RELEASE.md) · [Contributing](CONTRIBUTING.md) · [Third-party notices](THIRD_PARTY.md) · [MIT](LICENSE)

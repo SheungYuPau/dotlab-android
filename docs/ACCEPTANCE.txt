@@ -1,69 +1,101 @@
-DotLab  v0.1.0-alpha.1
-手机验收单 / Phone checklist
+DotLab Pilot    v0.2.0-alpha.1    lab.dotbridge.pilot
+真机验收单 / Device acceptance checklist
 
-仅限虚构样例。没有合适的空目录就停止。所有步骤由测试者本人决定。
-Use fictional data only. Stop if a safe, empty test folder is unavailable.
+仅使用虚构样本和独立、非同步、可丢弃的目录。此表不代表真机通过。
+Only use synthetic data in an unsynced, disposable child folder. No physical-device result implied.
 
-[ ] 安装前 / Before installation
-核对 APK 的 SHA-256、包名和签名，再由本人决定是否安装。不要关闭系统防护。
-Verify the APK digest, package and signer. Keep device protections enabled.
-Package  lab.dotbridge    Version  0.1.0-test (1)    Android 10+
-APK SHA-256
-3c7747ddf4416fee0ab90fb90f783a5acf718ea28b3974137935552d8d8ee73b
-Signing certificate SHA-256
-864d74a8e2903717d7e186b305f70f927196c25d3597b0999e94c9d647da5039
+安装前 / Before installing
+[ ] APK SHA-256
+    f4b85b3a95c5e84fad0dceffd2d26b90e1a17ca3e0d5b22f32338b1cd13a1d8b
+[ ] Certificate SHA-256
+    94b92d40604e78fbeae906c105435a2dcfc74ea4d04a189b1da49635e1d0c5f7
+    2026-12-24 → 2027-12-24 UTC   一次性测试签名 / One-off test certificate
+[ ] 保留旧版和原文件。新版独立安装，不能沿用旧版授权或回执。
+    Keep the old package and files. Use a fresh folder and fresh Pilot grants.
+    浏览器无法安装时，可尝试从系统文件管理器打开下载件。不要绕过系统安全提示。
+    Open the verified download in the system file manager if needed. Respect security prompts.
 
-[ ] 分享或粘贴 / Share or paste
-只复制下一行。确认预览的编号和正文，未点确认时应无新文件。
-Copy only this line. Verify the preview. There should be no write yet.
+A   本地第一条 / First local note
+[ ] 新建独立测试子目录，例如 Documents/OrbitLab/云端试写-02。不要选整个库。
+    Create a fresh empty child. Do not select the entire vault, storage root or a synced folder.
+[ ] 笔记 → 填入虚构示例。也可让语音入口返回下面一行，再分享纯文本或粘贴。
+    Use the sample button or share/paste this one line. A chat label grants no access.
 
 dot A7K4N6P9 虚构：月球图书馆每周三借出一朵云。
 
-如果第二次分享仍显示旧页面，先结束上次试写，再贴入原行。
-If a warm share shows an old preview, finish the session and paste the original line.
+[ ] 可选勾选“记住此目录及所选模式，直到撤回”，再点“选择读写目录”。
+    If desired choose Remember before selecting read plus create. Check only the final child.
+[ ] 核对提案、目标和模式。点“确认写入并读回”。用系统文件管理器独立检查。
+    Verify the proposal and destination. Tap once and inspect the actual file independently.
+    Idea-A7K4N6P9.md     51 bytes UTF-8, no BOM or final newline
+    虚构：月球图书馆每周三借出一朵云。
+    SHA-256 a2679b49c70cbbbb88b60b9ba4f392567f5f90b7c9ebdb3956be8dd829f9cb6d
+[ ] 再点复核，确认只有一份、内容与修改时间不变。更改同编号的文字应被拒绝。
+    Recheck the same ID. Expect one unchanged file. Changed text with that ID must fail.
 
-[ ] 目录 / Folder
-在设备共享存储里，只选 Documents/DotLab/DotTest 这个空子目录。
-独立、不同步、无其他写入者。不要选上层目录、真实库、云盘或 App storage。
-Select only the empty DotTest child in Documents/DotLab/DotTest.
-Use local, disposable shared storage with sync off and no other writers.
-Do not select its parent, a real vault, cloud storage or App storage.
+B   切后台、恢复和撤销 / Return, restore and revoke
+[ ] 普通切后台，从最近任务返回。再次打开不应自动写入或启动外部应用。
+    Use Home and Recents. Returning must not write again or launch another app.
+[ ] 需要测试进程恢复时，手动选“加密保留提案 30 分钟”。不要清数据。
+    Choose encrypted recovery before testing process loss. Do not clear app data.
+    恢复的历史回执没有重新读文件。回到原目录手动复核。重启设备后草稿不恢复。
+    Historical receipts require a new check. Device reboot invalidates draft recovery.
+[ ] 主动“结束试写并清除提案”后提案应清空，原文件和已明确记住的目录保留。
+    Explicit End clears the proposal. Remembered scope and shared files remain.
+[ ] 撤回目录后重新打开。应无可用授权。只读重选同一目录，不应出现新建或另存。
+    Revoke, relaunch and verify no grant. Re-pick read only. No create or revision control.
+    选错库名、提供方不支持或目录拒绝时，仅记下错误码，不扩大权限。
+    On a provider or scope error record the short code. Never widen the grant to work around it.
 
-[ ] 写入和读回 / Write and read back
-点“确认写入并读回”。必须看到下列文件名和准确的正文。
-Confirm once. Expect VERIFIED and one file, Idea-A7K4N6P9.md.
-Only the following sentence is stored, UTF-8, 51 bytes, no trailing newline.
+C   可选打开同一篇 / Optional same-note test
+[ ] 只用本人已有权限的 Obsidian Device storage 测试库。保留 .obsidian。
+    Use an existing disposable Device storage vault only. Leave all metadata untouched.
+    App storage 私有目录不可用。没有合适测试库请用普通查看器，跳过 Obsidian。
+    Private App storage is ineligible. Use a text viewer and skip this step if necessary.
+[ ] 手动打开样本并核对，再切换到另一篇。若可用，先在样本中复制 Obsidian URL。
+    Open manually and compare the note. Copy its Obsidian URL if available, then switch away.
+[ ] 在 Pilot 重新核对同一文件，填写库名，点“在 Obsidian 打开”。
+    Recheck in Pilot, enter the vault name and tap open. A launch alone does not pass.
+[ ] 比对库名、相对目录、标题 Idea-A7K4N6P9 和完整正文。不要上传实际 URL。
+    Confirm vault, relative child, title marker and body. Keep the actual link private.
+    手动可读 / manual ____    请求已发 / dispatch ____    实际同篇 / same note ____
 
-虚构：月球图书馆每周三借出一朵云。
+D   独立手机项目 / Offline project
+[ ] 在同一测试目录选择读写。项目 → 查看本机开发条件。保留默认 Demo.md 样例。
+    With read plus create selected, inspect local capability and use the default sample.
+[ ] 新建并核对 → 运行标题测试 → 构建并读回 HTML。核对标题 Cloud 与正文。
+    Create, test title and build. Check that both the title and first heading are Cloud.
+[ ] 修改正文后另存新版，应保留原文件。不要在真实项目中测试。
+    Save an edited version as a sibling. Confirm that the original remains untouched.
 
-Expected receipt / 预期回执
-VERIFIED dot A7K4N6P9 bytes=51 sha256=a2679b49c70cbbbb88b60b9ba4f392567f5f90b7c9ebdb3956be8dd829f9cb6d
+E   可选私有连接 / Optional private connection
+    无私有可信主机时跳过。先阅读 docs/BRIDGE.md。不要开放公网或共享密钥。
+    Skip if no approved private host exists. Do not expose a public port or share credentials.
+[ ] 双端核对指纹，先仅授权环境探查，停止，再选择最小文件能力与短时限。
+    Compare full fingerprints. Try PROBE only. Stop and choose a new minimal task.
+    仅查开发条件，无需目录。运行 / No files needed. Run python3 -IB bridge/check.py --probe
+    可选已有 CLI 复核 / Optional CLI check    python3 -IB tests/codex_smoke.py --probe
+[ ] 批准 READ + CREATE，用可信主机执行 python3 -IB bridge/check.py --sample PILOTA01
+    Compare the actual Orbit-PILOTA01.md with the phone result and its independent READ.
+[ ] 如也批准 BUILD，再加入 --build。确认标题测试、构建、同编号重放和单份文件。
+    If BUILD was approved, also test the static page. Repeat and verify no duplicate.
+[ ] 只读任务拒绝写入，越界请求拒绝，停止后旧任务不可用。断线不应自动重发。
+    A read-only task must deny writes. Refuse sibling paths, stale tasks and silent replay.
+    每次任务最多接受 64 个请求。超出时手机可能显示 SESSION_LIMIT，主机只收到
+    UNCERTAIN。先停下核实文件和上次回执，不能假定写入失败或自动重试。
+    At the request limit the phone may show SESSION_LIMIT while the host sees UNCERTAIN.
+    Check the last receipt and the actual file before deciding what to do.
+[ ] 每个客户端分开记录。只有该入口实际发出请求且手机独立读取回传才算连通。
+    Test each actual client separately. Listing tools or copying text is insufficient.
+    Dot ____   ChatGPT ____   local Codex ____   cloud Codex ____
+[ ] 应用建议全选不等于授权。仅用合成内容验证拒绝，勿向实际联系人发送。
+    Select-all grants no permissions. Decline a synthetic suggestion. Never send to real people.
 
-[ ] 复核 / Replay
-点“复核原请求（不重写）”，再退出、重新送入同一行，按原入口重选原目录。
-每次应为 REPLAY_VERIFIED。用文件管理器核实只有一份，正文和修改时间不变。
-Tap the recheck button. Reopen the app and repeat the exact line and folder.
-Expect REPLAY_VERIFIED, the same digest and one unchanged file, including modification time.
-
-[ ] 可选打开 / Optional viewing
-只用已有权限能访问的独立 DotLab 测试库，存储方式必须是 Device storage。
-点“在 Obsidian 打开同一条”。仅在屏幕上核对库名、标题 A7K4N6P9 与完整正文后才算通过。
-若没有合适的库，可用已有本地查看器打开同一文件，单独记录。不要增加权限。
-Use the same existing throwaway Device storage vault in Obsidian.
-Tap the separate open button. Check DotLab, title ID A7K4N6P9 and every character.
-An ordinary viewer only verifies the general file path. Do not grant more access.
-
-Record one / 只勾实际到达的状态
-[ ] 未点击 / Waiting for tap
-[ ] OPEN_DISPATCHED / 仅已请求打开，尚未目视核对
-[ ] 普通查看器实际显示 / Seen in an ordinary viewer only
-[ ] Obsidian 实际显示同一笔记 / Same note seen in Obsidian
-[ ] 未验证或失败 / Unverified or failed
-
-[ ] 安全退出 / Finish
-文件或授权异常时停止。不要清数据、改编号或增加权限重试。先人工核对已有文件。
-点“结束本次试写”。卸载会清除去重记录，共享文件保留，由本人单独清理。
-On errors stop and inspect the file. Never bypass a denial. Finish the session.
-Uninstalling removes the replay journal. Remove only the test file separately if desired.
-只报告测试状态或合成回执，不提供账号、真实路径、截图或笔记。
-Report only synthetic results. Keep actual paths, screenshots, accounts and notes private.
+收尾 / Finish
+[ ] 停止任务、按需撤回目录并在双方忘记配对。可直接回旧版。
+    Stop, revoke and forget both ends as needed. The older package can be used independently.
+    中断或冲突时先检查文件，保留原编号。勿删文件、换编号重试或强行覆盖安装。
+    On interruption inspect files first. Keep the request ID. Do not force an upgrade.
+    仅报告版本、Android API、模式、动作、错误码与虚构结果。不要提供真实路径、
+    标识、凭证、截图、私人笔记或完整设备日志。
+    Report only redacted outcomes. Leave untested items blank.

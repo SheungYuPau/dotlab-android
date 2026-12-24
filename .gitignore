@@ -19,3 +19,14 @@
 .env*
 local.properties
 .DS_Store
+
+# Keep companion credentials, device pairing and local test state out of the tree.
+.venv/
+**/.dotlab/
+**/dotlab-pilot/
+*.sock
+*.db*
+private.pem
+host.pem
+descriptor
+phone

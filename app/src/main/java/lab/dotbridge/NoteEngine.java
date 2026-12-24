@@ -6,6 +6,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -21,7 +23,11 @@ public final class NoteEngine {
         BAD_REQUEST, APPROVAL_REQUIRED, TARGET_DENIED, NOT_EMPTY,
         ID_CONFLICT, UNCERTAIN, MISSING_OR_MOVED, MISMATCH,
         ACCESS_DENIED, IO_ERROR, JOURNAL_ERROR, NOT_VERIFIED,
-        OPEN_DISPATCHED, APP_UNAVAILABLE, APP_UNTRUSTED, OPEN_DENIED
+        OPEN_DISPATCHED, APP_UNAVAILABLE, APP_UNTRUSTED, OPEN_DENIED,
+        PROVIDER_DENIED, LOCATION_DENIED, DIRECTORY_TOO_LARGE, INVALID_FILE,
+        TOO_LARGE, OUT_OF_SCOPE, STALE_BASE, REVISION_EXISTS, CANCELLED, EXPIRED,
+        LISTED, READ, TEST_PASSED, TEST_FAILED, ENVIRONMENT, STARTED, PENDING_USER, BUSY,
+        USER_DECLINED, NOT_CONNECTED, INVALID_PAIRING, NOT_PAIRED, SESSION_LIMIT
     }
 
     public static final class Problem extends Exception {
@@ -58,40 +64,93 @@ public final class NoteEngine {
         return new Request(m);
     }
 
-    /** Opaque IDs for the primary Android external-storage provider in this pilot.
-     * No conversions to filesystem paths and no fallback for unknown providers.
+    /**
+     * Strict subset of the AOSP local provider's IDs. Never turn these into File paths.
+     * Only a system-picked tree can create a binding. Remote commands cannot select one.
      */
     public static final class Target {
-        public final String opaqueId, vault, folder;
-        private Target(String opaqueId, String folder) {
-            this.opaqueId = opaqueId;
-            this.vault = "DotLab";
-            this.folder = folder;
+        private static final Pattern SEGMENT = Pattern.compile(
+            "[\\p{L}\\p{Nd}][\\p{L}\\p{M}\\p{Nd} _-]{0,63}");
+        public final String opaqueId, vault, folder, display;
+        final String canonical;
+        private final String[] parts;
+        private Target(String id, String[] parts) {
+            this.opaqueId = id;
+            canonical = id.startsWith("home:") ? "primary:Documents/" + id.substring(5) : id;
+            this.parts = parts;
+            this.folder = parts[parts.length-1];
+            this.vault = parts.length > 1 && !publicRoot(parts[parts.length-2])
+                ? parts[parts.length-2] : folder;
+            this.display = (id.startsWith("home:") ? "Documents/" : "") + String.join("/", parts);
+        }
+        private static boolean publicRoot(String name) {
+            switch (name.toLowerCase(Locale.ROOT)) {
+                case "documents": case "download": case "downloads": case "dcim": case "pictures":
+                case "music": case "movies": case "podcasts": case "bluetooth": case "recordings":
+                case "alarms": case "audiobooks": case "notifications": case "ringtones": return true;
+                default: return false;
+            }
         }
         public static Target match(String provider, String id) throws Problem {
-            if ("com.android.externalstorage.documents".equals(provider) && id != null) {
-                // Only these disposable folders are eligible. No nesting or caller-chosen paths.
-                for (String folder : new String[]{"DotTest", "DotTest-02", "DotTest-03"}) {
-                    // AOSP 10 can return home: for Documents. Keep the precise provider ID
-                    // when binding the journal. Never translate between distinct grants.
-                    for (String prefix : new String[]{"primary:Documents/DotLab/", "primary:DotLab/",
-                            "home:DotLab/"}) {
-                        if ((prefix + folder).equals(id)) return new Target(id, folder);
-                    }
-                }
+            if (!"com.android.externalstorage.documents".equals(provider)) throw new Problem(Code.PROVIDER_DENIED);
+            if (id == null || id.length() > 256 || !(id.startsWith("primary:") || id.startsWith("home:")))
+                throw new Problem(Code.LOCATION_DENIED);
+            String[] parts = id.substring(id.indexOf(':')+1).split("/", -1);
+            if (parts.length > 8 || (parts.length == 1 && publicRoot(parts[0])))
+                throw new Problem(Code.LOCATION_DENIED);
+            for (String part : parts) {
+                if (!SEGMENT.matcher(part).matches() || part.endsWith(" ")
+                        || "android".equalsIgnoreCase(part) || "lost_dir".equalsIgnoreCase(part))
+                    throw new Problem(Code.LOCATION_DENIED);
             }
-            throw new Problem(Code.TARGET_DENIED);
+            return new Target(id, parts);
+        }
+        boolean validChildId(String id, String name) {
+            // Documents' home: alias may be returned as primary:Documents/ by AOSP.
+            return (opaqueId + "/" + name).equals(id) || (canonical + "/" + name).equals(id);
+        }
+        // Normalization is used only for detecting competing revisions. A different picker
+        // ID must never substitute for the grant bound to an earlier receipt.
+        String revisionHandle(String handle) {
+            if (handle.startsWith(opaqueId + "/")) return canonical + handle.substring(opaqueId.length());
+            return handle;
+        }
+
+        public String relative(String chosenVault, String file) throws Problem {
+            int start = -1;
+            for (int i=0; i<parts.length; i++) {
+                if (!parts[i].equals(chosenVault)) continue;
+                if (start != -1 || publicRoot(parts[i])) throw new Problem(Code.LOCATION_DENIED);
+                start = i+1;
+            }
+            if (start < 0 || !Workspace.sourceName(file) || !file.endsWith(".md"))
+                throw new Problem(Code.LOCATION_DENIED);
+            StringBuilder path = new StringBuilder();
+            for (int i=start; i<parts.length; i++) path.append(parts[i]).append('/');
+            return path.append(file).toString();
         }
     }
 
-    /** All file operations are in the picked directory. There is no read-by-path entry point. */
+    interface Gate { void check() throws Problem; }
+
+    /** All handles identify exact direct children of one picked tree. */
     public interface Folder {
         Target target();
-        boolean empty() throws IOException, Problem;
+        String locate(String name) throws IOException, Problem;
+        default void checkNew(String name) throws IOException, Problem {
+            if (locate(name) != null) throw new Problem(Code.NOT_EMPTY);
+        }
+        List<String> names() throws IOException, Problem;
         String create(String name) throws IOException, Problem;
         void writeNew(String handle, String name, byte[] bytes) throws IOException, Problem;
-        // Returns a handle only if there is exactly one eligible direct child.
-        String soleChild(String name) throws IOException, Problem;
+        default String create(String name, Gate gate) throws IOException, Problem {
+            gate.check();
+            return create(name);
+        }
+        default void writeNew(String handle, String name, byte[] bytes, Gate gate) throws IOException, Problem {
+            gate.check();
+            writeNew(handle, name, bytes);
+        }
         InputStream reopen(String handle) throws IOException, Problem;
     }
 
@@ -109,6 +168,7 @@ public final class NoteEngine {
     public interface Journal {
         Entry find(String key) throws Problem;
         void reserve(String key, String binding) throws Problem;
+        void claimRevision(String key, String binding, String base) throws Problem;
         void attach(String key, String document) throws Problem;
         void finish(String key) throws Problem;
     }
@@ -117,7 +177,7 @@ public final class NoteEngine {
         return sha(value.getBytes(StandardCharsets.UTF_8));
     }
 
-    private static String sha(byte[] value) {
+    static String sha(byte[] value) {
         final byte[] digest;
         try {
             digest = MessageDigest.getInstance("SHA-256").digest(value);
@@ -170,7 +230,7 @@ public final class NoteEngine {
         if (folder == null || folder.target() == null) return new Result(Code.TARGET_DENIED, null);
         try {
             Target t = folder.target();
-            String key = sha(r.id);
+            String key = sha("local-proposal\n" + r.id);
             String binding = sha(t.opaqueId + "\n" + r.source + "\n" + r.text);
             Entry row = journal.find(key);
             byte[] expected = r.bytes();
@@ -178,7 +238,7 @@ public final class NoteEngine {
             Code ok;
             if (row == null) {
                 if (readOnly) throw new Problem(Code.NOT_VERIFIED);
-                if (!folder.empty()) throw new Problem(Code.NOT_EMPTY);
+                folder.checkNew(r.filename);
                 journal.reserve(key, binding);     // no mutation before reservation
                 String handle = folder.create(r.filename);
                 if (handle == null || handle.isEmpty()) throw new Problem(Code.UNCERTAIN);
@@ -194,7 +254,7 @@ public final class NoteEngine {
                 ok = row.complete ? Code.REPLAY_VERIFIED : Code.RECOVERED;
             }
 
-            String actualHandle = folder.soleChild(r.filename);
+            String actualHandle = folder.locate(r.filename);
             if (actualHandle == null || !docHash.equals(sha(actualHandle))) {
                 throw new Problem(Code.MISSING_OR_MOVED);
             }
@@ -209,7 +269,7 @@ public final class NoteEngine {
                 }
                 if (in.read() != -1 || !Arrays.equals(expected, actual)) throw new Problem(Code.MISMATCH);
             }
-            if (!actualHandle.equals(folder.soleChild(r.filename))) throw new Problem(Code.MISSING_OR_MOVED);
+            if (!actualHandle.equals(folder.locate(r.filename))) throw new Problem(Code.MISSING_OR_MOVED);
             if (ok != Code.REPLAY_VERIFIED) journal.finish(key);
             return new Result(ok, new Verified(r, t, actual));
         } catch (Problem e) {

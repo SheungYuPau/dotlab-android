@@ -1,12 +1,12 @@
 {
-  "tag": "v0.1.0-alpha.1",
-  "package": "lab.dotbridge",
-  "versionName": "0.1.0-test",
-  "versionCode": 1,
+  "tag": "v0.2.0-alpha.1",
+  "package": "lab.dotbridge.pilot",
+  "versionName": "0.2.0-alpha.1",
+  "versionCode": 2,
   "minSdk": 29,
   "targetSdk": 35,
-  "apkBytes": 53712,
-  "apkSha256": "3c7747ddf4416fee0ab90fb90f783a5acf718ea28b3974137935552d8d8ee73b",
-  "signerSha256": "864d74a8e2903717d7e186b305f70f927196c25d3597b0999e94c9d647da5039",
-  "unsignedSha256": "ca50fcb05bb39aaaf859ac2b6218616a59ae0baa4a72534d4fe67610e87ea9b2"
+  "apkBytes": 160208,
+  "apkSha256": "f4b85b3a95c5e84fad0dceffd2d26b90e1a17ca3e0d5b22f32338b1cd13a1d8b",
+  "signerSha256": "94b92d40604e78fbeae906c105435a2dcfc74ea4d04a189b1da49635e1d0c5f7",
+  "unsignedSha256": "8be7d33dfa1afe95ab4f23c87646f98120dd8e2b8749581acb9e4d36fa35b5a6"
 }

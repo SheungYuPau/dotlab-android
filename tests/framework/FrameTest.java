@@ -35,7 +35,7 @@ import lab.dotbridge.NoteEngine.Problem;
 
 /** Optional offline framework regression tests. No physical device or production provider. */
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk={29,34,35,36},manifest=Config.NONE)
+@Config(sdk={29,34,35,36},manifest=Config.NONE, application=Pilot.class)
 public class FrameTest {
     private static final String AUTH = "com.android.externalstorage.documents";
     private static final String SYSTEM_PKG = "com.android.externalstorage";
@@ -83,19 +83,19 @@ public class FrameTest {
         expectRejected(null, Code.ACCESS_DENIED);
         expectRejected(granted(tree(ID)).setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), Code.ACCESS_DENIED);
         expectRejected(granted(tree(ID)).setFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION), Code.ACCESS_DENIED);
-        expectRejected(granted(tree("primary:Documents/DotLab")), Code.TARGET_DENIED);
-        expectRejected(granted(tree("home:DotLab")), Code.TARGET_DENIED);
-        expectRejected(granted(tree("home:DotLab/DotTest/sibling")), Code.TARGET_DENIED);
-        expectRejected(granted(tree(ID+"/nested")), Code.TARGET_DENIED);
+        expectRejected(granted(tree("primary:Documents")), Code.LOCATION_DENIED);
+        expectRejected(granted(tree("home:")), Code.LOCATION_DENIED);
+        expectRejected(granted(tree("home:DotLab/DotTest/..")), Code.LOCATION_DENIED);
+        expectRejected(granted(tree(ID+"/.hidden")), Code.LOCATION_DENIED);
         expectRejected(granted(tree(ID).buildUpon().appendQueryParameter("unused","1").build()), Code.TARGET_DENIED);
-        expectRejected(granted(DocumentsContract.buildTreeDocumentUri("example.invalid", ID)), Code.TARGET_DENIED);
+        expectRejected(granted(DocumentsContract.buildTreeDocumentUri("example.invalid", ID)), Code.PROVIDER_DENIED);
         expectRejected(granted(Uri.parse("file:///synthetic")), Code.TARGET_DENIED);
-        expectRejected(granted(tree(ID)), Code.TARGET_DENIED);
+        expectRejected(granted(tree(ID)), Code.PROVIDER_DENIED);
     }
 
     @Test public void nonSystemProviderCannotBind() {
         attachFakeSystemMetadata(false);
-        expectRejected(granted(tree(ID)), Code.TARGET_DENIED);
+        expectRejected(granted(tree(ID)), Code.PROVIDER_DENIED);
     }
 
     @Test public void allowedSyntheticTreeCanBind() throws Exception {
@@ -128,6 +128,7 @@ public class FrameTest {
             idle(a);
             assertEquals(LINE, field(a,"input",EditText.class).getText().toString());
             assertTrue(field(a,"preview",TextView.class).getText().toString().contains("Idea-A7K4N6P9.md"));
+            field(a,"writePick",Button.class).performClick();
             a.onActivityResult(11, Activity.RESULT_CANCELED, granted(tree(ID)));
             idle(a);
             assertTrue(field(a,"directory",TextView.class).getText().toString().contains("已取消"));
@@ -175,43 +176,370 @@ public class FrameTest {
         try (ActivityController<MainActivity> controller =
                 Robolectric.buildActivity(MainActivity.class, proposed(LINE)).setup()) {
             MainActivity a = controller.get();
+            field(a,"writePick",Button.class).performClick();
             a.onActivityResult(11, Activity.RESULT_OK, granted(tree(ID)));
             assertTrue(field(a,"commit",Button.class).isEnabled());
             assertTrue(field(a,"commit",Button.class).getFilterTouchesWhenObscured());
             assertTrue(field(a,"directory",TextView.class).getText().toString()
                     .contains("Documents/DotLab/DotTest"));
+            ((Pilot)a.getApplication()).choosing = true;
             a.onActivityResult(11, Activity.RESULT_OK, granted(tree("home:DotLab/DotTest")));
             assertTrue(field(a,"directory",TextView.class).getText().toString()
                     .contains("Documents/DotLab/DotTest"));
+            ((Pilot)a.getApplication()).choosing = true;
             a.onActivityResult(11, Activity.RESULT_OK, granted(tree("primary:DotLab/DotTest")));
+            // A delayed picker result must not replace the scope that is already active.
+            assertEquals(ID,((Pilot)a.getApplication()).folder.target().opaqueId);
             assertTrue(field(a,"directory",TextView.class).getText().toString()
-                    .contains("已选择  DotLab/DotTest"));
+                    .contains("已选择  Documents/DotLab/DotTest"));
             assertFalse(a.getDatabasePath("receipts.db").exists());
             field(a,"input",EditText.class).setText("invalid");
             idle(a);
         }
     }
 
-    @Test public void recreateKeepsOnlyPlainDraftAndNewShareRequiresFreshApproval() throws Exception {
+    @Test public void recreateKeepsDraftAndScopeButNewShareNeverReplacesAnActiveProposal() throws Exception {
         attachFakeSystemMetadata(true);
         try (ActivityController<MainActivity> controller =
                 Robolectric.buildActivity(MainActivity.class, proposed(LINE)).setup()) {
             MainActivity a = controller.get();
+            field(a,"writePick",Button.class).performClick();
             a.onActivityResult(11, Activity.RESULT_OK, granted(tree(ID)));
             assertTrue(field(a,"commit",Button.class).isEnabled());
             a = controller.recreate().get();
-            idle(a);
             assertEquals(LINE, field(a,"input",EditText.class).getText().toString());
-            a.onActivityResult(11, Activity.RESULT_OK, granted(tree(ID)));
             assertTrue(field(a,"commit",Button.class).isEnabled());
+            assertEquals(ID,((Pilot)a.getApplication()).folder.target().opaqueId);
             String newLine = LINE.replace("A7K4N6P9","B2D6M8V4");
             a.onNewIntent(proposed(newLine));
-            idle(a);
-            assertEquals(newLine, field(a,"input",EditText.class).getText().toString());
+            assertEquals(LINE, field(a,"input",EditText.class).getText().toString());
+            assertEquals(newLine, ((Pilot)a.getApplication()).staged);
             a.onNewIntent(proposed("../blocked"));
-            idle(a);
-            assertEquals("", field(a,"input",EditText.class).getText().toString());
+            assertEquals(LINE, field(a,"input",EditText.class).getText().toString());
             assertTrue(field(a,"outcome",TextView.class).getText().toString().contains("BAD_REQUEST"));
+            assertFalse(a.getDatabasePath("receipts.db").exists());
+        }
+    }
+
+    @Test public void ignoredPickerResultsAndReadOnlyRemainInert() throws Exception {
+        attachFakeSystemMetadata(true);
+        try (ActivityController<MainActivity> ctl = Robolectric.buildActivity(MainActivity.class,proposed(LINE)).setup()) {
+            MainActivity a = ctl.get();
+            Pilot app = (Pilot)a.getApplication();
+            a.onActivityResult(11,Activity.RESULT_OK,granted(tree(ID)));
+            assertNull(app.folder);
+            field(a,"pick",Button.class).performClick();
+            a.onActivityResult(11,Activity.RESULT_OK,granted(tree(ID)));
+            assertFalse(app.folder.writable);
+            assertFalse(app.folder.persistent());
+            assertNull(app.task);
+            assertFalse(app.storage.saved());
+            assertTrue(field(a,"commit",Button.class).getText().toString().contains("只复核"));
+            field(a,"revoke",Button.class).performClick();
+            assertNull(app.folder);
+            assertEquals("",app.draft);
+            assertFalse(a.getDatabasePath("receipts.db").exists());
+        }
+    }
+
+    @Test public void appLabelsNeverAuthorizeAndDraftExpiryIsBounded() throws Exception {
+        Pilot app = (Pilot)context();
+        assertNull(app.task);
+        assertNull(app.folder);
+        assertTrue(app.candidates.isEmpty());
+        assertFalse(app.storage.releaseBlocked());
+        assertTrue(app.storage.markReleasing(true));
+        assertTrue(new PrivateState(app).releaseBlocked());
+        assertTrue(app.storage.markReleasing(false));
+        long now = System.currentTimeMillis(), run = android.os.SystemClock.elapsedRealtime();
+        assertEquals(0, new PrivateState.Saved(0,now+60000,run,LINE,"").remaining());
+        assertEquals(0, new PrivateState.Saved(0,now-PrivateState.DRAFT_LIFE,run,LINE,"").remaining());
+        assertEquals(0, new PrivateState.Saved(0,now,run-PrivateState.DRAFT_LIFE,LINE,"").remaining());
+        assertTrue(new PrivateState.Saved(0,now,run,LINE,"").remaining() > 0);
+        int before = app.storage.token();
+        assertTrue(app.storage.invalidate());
+        assertNotEquals(before,app.storage.token());
+    }
+
+    @Test public void pickerNeverForwardsUnrequestedPrivilegesOrExtras() throws Exception {
+        attachFakeSystemMetadata(true);
+        Intent raw = granted(tree(ID)).putExtra("unrelated","unused");
+        raw.setClipData(ClipData.newRawUri("unrelated",tree("primary:Elsewhere")));
+        Intent read = TreePicker.narrowed(context(),raw,false,false);
+        assertEquals(tree(ID),read.getData());
+        assertEquals(SafFolder.READ | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION,read.getFlags());
+        assertNull(read.getClipData());
+        assertNull(read.getExtras());
+        assertNull(read.getComponent());
+        assertEquals(raw.getFlags(),TreePicker.narrowed(context(),raw,true,false).getFlags());
+        try { TreePicker.narrowed(context(),raw,false,true); fail(); }
+        catch (Problem p) { assertEquals(Code.ACCESS_DENIED,p.code); }
+        try { TreePicker.narrowed(context(),granted(tree(ID)).setFlags(SafFolder.READ),false,false); fail(); }
+        catch (Problem p) { assertEquals(Code.ACCESS_DENIED,p.code); }
+        raw.addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        assertEquals(raw.getFlags(),TreePicker.narrowed(context(),raw,true,true).getFlags());
+        try (ActivityController<TreePicker> picker = Robolectric.buildActivity(TreePicker.class).setup()) {
+            assertTrue(picker.get().isFinishing());
+        }
+    }
+
+    @Test public void trimPickerOffersAndProtectExistingHistory() throws Exception {
+        int offer = SafFolder.GRANTS | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+            | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION;
+        assertEquals(SafFolder.GRANTS, SafFolder.unusedOffer(offer,true,false));
+        assertEquals(SafFolder.GRANTS, SafFolder.unusedOffer(offer,false,false));
+        assertEquals(Intent.FLAG_GRANT_WRITE_URI_PERMISSION,SafFolder.unusedOffer(offer,false,true));
+        assertEquals(0,SafFolder.unusedOffer(offer,true,true));
+        assertEquals(0,SafFolder.unusedOffer(SafFolder.GRANTS,false,false));
+        assertEquals(0,SafFolder.unusedOffer(offer & ~Intent.FLAG_GRANT_WRITE_URI_PERMISSION,false,true));
+        try (ActivityController<MainActivity> activity =
+                Robolectric.buildActivity(MainActivity.class,proposed(LINE)).setup()) {
+            MainActivity a = activity.get();
+            Pilot app = (Pilot)a.getApplication();
+            app.recheckOnly = true;
+            app.report = "Historic";
+            app.receipt = "HISTORY VERIFIED synthetic";
+            a.onNewIntent(proposed(LINE));
+            idle(a);
+            assertEquals("Historic",app.report);
+            assertEquals("HISTORY VERIFIED synthetic",app.receipt);
+            assertTrue(app.recheckOnly);
+            assertFalse(a.getDatabasePath("receipts.db").exists());
+        }
+    }
+
+    @Test public void pickerRightsAndObsidianUris() throws Exception {
+        Intent picker = SafFolder.picker(false,true);
+        assertEquals(0, picker.getFlags() & Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        assertTrue((picker.getFlags() & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0);
+        NoteEngine.Target picked = NoteEngine.Target.match(AUTH,"primary:Test Vault/Group/笔记 2");
+        Uri deep = ObsidianOpen.uri(picked,"Test Vault","Demo.md");
+        assertEquals("open",deep.getAuthority());
+        assertEquals("Test Vault",deep.getQueryParameter("vault"));
+        assertEquals("Group/笔记 2/Demo",deep.getQueryParameter("file"));
+        assertEquals("Demo",ObsidianOpen.uri(picked,"笔记 2","Demo.md").getQueryParameter("file"));
+        NoteEngine.Target numbered = NoteEngine.Target.match(AUTH,"home:DotLab/DotTest-02");
+        assertEquals("obsidian://open?vault=DotLab&file=DotTest-02%2FIdea-A7K4N6P9",
+                ObsidianOpen.uri(numbered,"DotLab","Idea-A7K4N6P9.md").toString());
+        NoteEngine.Target chinese = NoteEngine.Target.match(AUTH,"home:DotLab/云端试写-03");
+        assertEquals("obsidian://open?vault=DotLab&file=%E4%BA%91%E7%AB%AF%E8%AF%95%E5%86%99-03%2FIdea-A7K4N6P8",
+                ObsidianOpen.uri(chinese,"DotLab","Idea-A7K4N6P8.md").toString());
+        try { ObsidianOpen.uri(picked,"Unknown","Demo.md"); fail(); }
+        catch (Problem e) { assertEquals(Code.LOCATION_DENIED,e.code); }
+        assertEquals(Code.APP_UNAVAILABLE,ObsidianOpen.inspect(context().getPackageManager()));
+    }
+
+    private static Task lease(Pilot app, SafFolder folder, int minutes, Workspace.Right... rights)
+            throws Exception {
+        java.util.EnumSet<Workspace.Right> approved = java.util.EnumSet.noneOf(Workspace.Right.class);
+        java.util.Collections.addAll(approved,rights);
+        Channel.Endpoint endpoint = new Channel.Endpoint("D2|127.0.0.1|9443|" + NoteEngine.sha("dummy"));
+        // Never call start(). The synthetic lease has no private key or network transport.
+        return new Task(app,endpoint,null,"fixture",approved,folder,false,minutes);
+    }
+
+    @Test public void persistedTreeMustMatchBothLocalDecisionAndSystemMode() throws Exception {
+        Pilot app = (Pilot)context();
+        attachFakeSystemMetadata(true);
+        PrivateState before = app.storage;
+        assertTrue(before.scopeMatches(null));
+        SafFolder read = SafFolder.bind(app,granted(tree(ID)),false);
+        assertFalse(before.confirmScope(read));
+        read.remember();
+        assertFalse(before.scopeMatches(SafFolder.restore(app)));
+        assertTrue(before.confirmScope(read));
+        PrivateState restored = new PrivateState(app);
+        assertTrue(restored.scopeMatches(SafFolder.restore(app)));
+        assertFalse(restored.scopeMatches(SafFolder.bind(app,granted(tree(ID)),true)));
+        assertFalse(restored.scopeMatches(SafFolder.bind(app,granted(tree(ID+"2")),false)));
+        assertFalse(restored.scopeMatches(SafFolder.bind(app,granted(tree("home:DotLab/DotTest")),false)));
+        SafFolder.forgetAll(app);
+        assertFalse(restored.scopeMatches(SafFolder.restore(app)));
+        assertTrue(restored.markReleasing(true));
+        assertFalse(new PrivateState(app).scopeMatches(null));
+        assertTrue(restored.markReleasing(false));
+        assertTrue(new PrivateState(app).scopeMatches(null));
+    }
+
+    @Test public void monotonicExpiryDropsPendingActionAndDoesNotResume() throws Exception {
+        Pilot app = (Pilot)context();
+        attachFakeSystemMetadata(true);
+        app.folder = SafFolder.bind(app,granted(tree(ID)),false);
+        Task t = lease(app,app.folder,5,Workspace.Right.READ,Workspace.Right.SHARE);
+        app.task = t;
+        Workspace.Command c = new Workspace.Command("OFFER003",Workspace.Op.SHARE,"Cloud.md",
+                NoteEngine.sha("fixture"),"");
+        assertTrue(app.suggest(t,c));
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMinutes(5));
+        try { t.check(); fail(); }
+        catch (Problem p) { assertEquals(Code.EXPIRED,p.code); }
+        app.foreground();
+        assertNull(app.task);
+        assertNull(app.pending);
+        app.foreground();
+        assertNull(app.task);
+    }
+
+    @Test public void temporaryScopeCannotBeStackedAfterLongBackgroundGap() throws Exception {
+        Pilot app = (Pilot)context();
+        attachFakeSystemMetadata(true);
+        SafFolder first = SafFolder.bind(app,granted(tree(ID)),true);
+        app.folder = first;
+        app.draft = LINE;
+        app.source = "Synthetic private buffer";
+        app.candidates.add(Workspace.Right.SHARE);
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(100));
+        app.background();
+        app.foreground();
+        assertEquals(LINE,app.draft);
+        assertSame(first,app.folder);
+        assertFalse(app.releaseNeeded);
+        app.background();
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMinutes(30));
+        app.foreground();
+        assertNull(app.folder);
+        assertEquals("",app.draft);
+        assertEquals("# Cloud\nA small page.",app.source);
+        assertTrue(app.candidates.isEmpty());
+        assertTrue(app.releaseNeeded);
+        assertFalse(app.folderError.isEmpty());
+        try { first.checkGrant(); fail(); }
+        catch (Problem e) { assertEquals(Code.ACCESS_DENIED,e.code); }
+    }
+
+    @Test public void changedSystemGrantSetBlocksAccessAndRetiresProjectState() throws Exception {
+        Pilot app = (Pilot)context();
+        attachFakeSystemMetadata(true);
+        SafFolder first = SafFolder.bind(app,granted(tree(ID)),false);
+        first.remember();
+        assertTrue(app.storage.confirmScope(first));
+        app.folder = first;
+        app.source = "Synthetic private buffer";
+        app.task = lease(app,first,5,Workspace.Right.READ);
+        app.getContentResolver().takePersistableUriPermission(tree(ID+"2"),SafFolder.READ);
+        app.foreground();
+        assertNull(app.task);
+        assertNull(app.folder);
+        assertTrue(app.releaseNeeded);
+        assertEquals("# Cloud\nA small page.",app.source);
+        SafFolder.forgetAll(app);
+        assertNull(SafFolder.restore(app));
+    }
+
+    @Test public void revokingDoesNotTurnPlaintextIntoAPersistentDraft() throws Exception {
+        Pilot app = (Pilot)context();
+        app.draft = LINE;
+        app.receipt = "VERIFIED synthetic";
+        app.clearTransient(true);
+        assertEquals("",app.draft);
+        assertEquals("",app.receipt);
+        assertFalse(app.storage.saved());
+        app.getSharedPreferences("pilot",Context.MODE_PRIVATE).edit().putString("draft","fixture").commit();
+        app.draft = LINE;
+        app.receipt = "VERIFIED synthetic";
+        app.lastOpen = Code.OPEN_DISPATCHED;
+        app.recheckOnly = true;
+        int token = app.storage.token();
+        app.clearTransient(true);
+        assertEquals(token,app.storage.token());
+        assertTrue(app.storage.saved());
+        assertEquals(LINE,app.draft);
+        assertEquals("HISTORY VERIFIED synthetic",app.receipt);
+        assertNull(app.lastOpen);
+        assertNull(app.verified);
+        assertTrue(app.recheckOnly);
+        assertNull(app.storage.load());
+        assertFalse(app.storage.saved());
+    }
+
+    @Test public void leaseStopBackgroundBudgetAndPermissions() throws Exception {
+        Pilot app = (Pilot)context();
+        attachFakeSystemMetadata(true);
+        SafFolder read = SafFolder.bind(app,granted(tree(ID)),false);
+        app.folder = read;
+        try { lease(app,read,5,Workspace.Right.CREATE); fail(); }
+        catch (Problem p) { assertEquals(Code.ACCESS_DENIED,p.code); }
+        try { lease(app,read,5,Workspace.Right.SHARE); fail(); }
+        catch (Problem p) { assertEquals(Code.OUT_OF_SCOPE,p.code); }
+        try { lease(app,read,60,Workspace.Right.READ); fail(); }
+        catch (Problem p) { assertEquals(Code.OUT_OF_SCOPE,p.code); }
+        Task current = lease(app,read,5,Workspace.Right.READ);
+        app.task = current;
+        current.check();
+        assertEquals(64,current.available());
+        for (int i=0; i<64; i++) current.admit();
+        assertEquals(0,current.available());
+        try { current.admit(); fail(); }
+        catch (Problem p) { assertEquals(Code.SESSION_LIMIT,p.code); }
+        app.background();
+        assertNull(app.task);
+        try { current.check(); fail(); }
+        catch (Problem p) { assertEquals(Code.CANCELLED,p.code); }
+        Task another = lease(app,read,5,Workspace.Right.READ);
+        assertNotEquals(current.id,another.id);
+        assertNotEquals(current.auditId(),another.auditId());
+        app.task = another;
+        app.finishTask(current,"stale");
+        another.check();
+        read.revoke();
+        try { another.check(); fail(); }
+        catch (Problem p) { assertEquals(Code.ACCESS_DENIED,p.code); }
+        app.finishTask(another,"done");
+    }
+
+    @Test public void proposalsRequireActiveLeaseAndCannotSurviveRevocation() throws Exception {
+        Pilot app = (Pilot)context();
+        attachFakeSystemMetadata(true);
+        app.folder = SafFolder.bind(app,granted(tree(ID)),false);
+        Task lease = lease(app,app.folder,5,Workspace.Right.READ,Workspace.Right.SHARE);
+        Workspace.Command c = new Workspace.Command("OFFER001",Workspace.Op.SHARE,"Cloud.md",
+                NoteEngine.sha("fixture"),"");
+        assertFalse(app.suggest(lease,c));
+        app.task = lease;
+        assertTrue(app.suggest(lease,c));
+        assertFalse(app.suggest(lease,c));
+        assertSame(c,app.pending.command);
+        app.finishTask(lease,"revoked");
+        assertNull(app.pending);
+        assertNull(app.task);
+        assertFalse(app.suggest(lease,c));
+    }
+
+    @Test public void sessionLogBoundAndNoPrivateInputs() throws Exception {
+        Pilot app = (Pilot)context();
+        Task t = lease(app,null,5,Workspace.Right.PROBE);
+        app.task = t;
+        try (LocalJournal j = new LocalJournal(app)) {
+            for (int i=0; i<45; i++) j.audit(t.auditId(),Workspace.Op.READ,Code.STARTED);
+            try (Cursor count = j.getReadableDatabase().rawQuery("SELECT COUNT(*) FROM events",null)) {
+                assertTrue(count.moveToFirst());
+                assertEquals(40,count.getInt(0));
+            }
+            String display = j.recent();
+            assertEquals(12, display.split("\n").length);
+            assertFalse(display.contains(t.id));
+            assertFalse(display.contains(t.endpoint.pin));
+            assertFalse(display.contains(t.purpose));
+            assertTrue(display.contains(t.auditId().substring(0,12)));
+        }
+        app.finishTask(t,"done");
+    }
+
+    @Test public void revisionClaimAndRecoveryAreTransactional() throws Exception {
+        String base = NoteEngine.sha("base");
+        String key = NoteEngine.sha("id");
+        try (LocalJournal first = new LocalJournal(context())) {
+            first.claimRevision(key,NoteEngine.sha("binding"),base);
+            assertNotNull(first.find(key));
+            assertFalse(first.find(key).complete);
+        }
+        try (LocalJournal second = new LocalJournal(context())) {
+            try { second.claimRevision(NoteEngine.sha("next"),NoteEngine.sha("other"),base); fail(); }
+            catch (Problem e) { assertEquals(Code.REVISION_EXISTS,e.code); }
+            assertNull(second.find(NoteEngine.sha("next")));
+            second.audit(key, Workspace.Op.READ,Code.ACCESS_DENIED);
+            assertTrue(second.recent().contains("ACCESS_DENIED"));
+            assertFalse(second.recent().contains(ID));
         }
     }
 

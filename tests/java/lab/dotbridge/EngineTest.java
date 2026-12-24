@@ -49,13 +49,16 @@ public final class EngineTest {
             target = Target.match(AUTH, id);
         }
         @Override public Target target() { return target; }
-        @Override public boolean empty() throws IOException {
-            actions++;
-            if (trouble.equals("grant")) throw new SecurityException("test-only");
-            try (Stream<Path> s = Files.list(directory)) { return !s.findAny().isPresent(); }
+        @Override public List<String> names() throws IOException {
+            List<String> names=new ArrayList<>();
+            try (Stream<Path> items=Files.list(directory)) {
+                items.filter(p->Files.isRegularFile(p,LinkOption.NOFOLLOW_LINKS))
+                     .map(p->p.getFileName().toString()).filter(Workspace::sourceName).forEach(names::add);
+            }
+            return names;
         }
         Path path(String name) throws Problem {
-            if (!name.matches("Idea-[A-Z0-9]{8}\\.md")) throw new Problem(TARGET_DENIED);
+            if (!Workspace.allowedName(name)) throw new Problem(TARGET_DENIED);
             return directory.resolve(name);
         }
         String identity(Path p) throws IOException, Problem {
@@ -74,7 +77,7 @@ public final class EngineTest {
         }
         @Override public void writeNew(String id, String name, byte[] bytes) throws IOException, Problem {
             actions++;
-            if (!path(name).equals(newFile) || !id.equals(soleChild(name)) || Files.size(newFile)!=0)
+            if (!path(name).equals(newFile) || !id.equals(locate(name)) || Files.size(newFile)!=0)
                 throw new Problem(UNCERTAIN);
             Path destination = newFile;
             newFile = null;
@@ -85,12 +88,10 @@ public final class EngineTest {
             }
             Files.write(destination, bytes, APPEND, LinkOption.NOFOLLOW_LINKS);
         }
-        @Override public String soleChild(String name) throws IOException, Problem {
+        @Override public String locate(String name) throws IOException, Problem {
             actions++;
-            try (Stream<Path> s = Files.list(directory)) {
-                if (s.count()!=1 || !Files.exists(path(name),LinkOption.NOFOLLOW_LINKS))
-                    throw new Problem(MISSING_OR_MOVED);
-            }
+            if (trouble.equals("grant")) throw new SecurityException("test-only");
+            if (!Files.exists(path(name),LinkOption.NOFOLLOW_LINKS)) return null;
             if (trouble.equals("wrong-id") && writes>0) return "other";
             return identity(path(name));
         }
@@ -107,7 +108,7 @@ public final class EngineTest {
                 public int read() { return 0; }
                 public int read(byte[] b,int i,int n) { return 0; }
             };
-            return Files.newInputStream(p,READ,LinkOption.NOFOLLOW_LINKS);
+            return Files.newInputStream(p,StandardOpenOption.READ,LinkOption.NOFOLLOW_LINKS);
         }
     }
 
@@ -131,6 +132,11 @@ public final class EngineTest {
             } catch (IOException e) { throw new Problem(JOURNAL_ERROR); }
         }
         @Override public void reserve(String k,String b) throws Problem { step(k,b,"reserve",CREATE_NEW); }
+        @Override public void claimRevision(String k,String b,String base) throws Problem {
+            if(Files.exists(path.resolve("base-"+base))) throw new Problem(REVISION_EXISTS);
+            step("base-"+base,k,"claim",CREATE_NEW);
+            reserve(k,b);
+        }
         @Override public void attach(String k,String d) throws Problem { step(k,d,"attach",APPEND); }
         @Override public void finish(String k) throws Problem { step(k,"1","finish",APPEND); }
     }
@@ -168,18 +174,22 @@ public final class EngineTest {
             equal(request.source,source);
         }
         pass("same narrow request for all three untrusted source labels");
-        for (String id : new String[]{null,"primary:","primary:Documents","primary:Documents/DotLab",
-                "primary:Documents/Other/DotTest",FIRST+"/..",FIRST+"/private",FIRST+"%2Fchild",
+        for (String id : new String[]{null,"primary:","primary:Documents","primary:Download",
+                "primary:DCIM",FIRST+"/..",FIRST+"//private",FIRST+"%2Fchild",
                 "primary:Android/data/DotLab/DotTest","primary:Documents/DotLab/.obsidian",
-                "primary:Documents/DotLab/DotTest-04","primary:Documents/DotLab/dottest","file:///DotTest",
-                "home:", "home:DotLab", "home:DotLab/DotTest/child", "home:Other/DotTest",
-                "home:DotLab/../DotTest", "home:DotLab/DotTest-04", "home:DotLab/DotTest%2Fchild"}) {
+                "primary:Documents/DotLab/hidden.","primary:Documents/DotLab/ name","file:///DotTest",
+                "home:", "home:DotLab/", "home:DotLab/../DotTest", "home:DotLab/DotTest%2Fchild"}) {
             try { Target.match(AUTH,id); throw new AssertionError("accepted target"); }
-            catch (Problem e) { equal(e.code,TARGET_DENIED); }
+            catch (Problem e) { equal(e.code,LOCATION_DENIED); }
         }
         try { Target.match("cloud.example.invalid",FIRST); throw new AssertionError("accepted provider"); }
-        catch (Problem e) { equal(e.code,TARGET_DENIED); }
-        pass("vault root, sibling, nested, cloud provider and private areas denied");
+        catch (Problem e) { equal(e.code,PROVIDER_DENIED); }
+        for (String id : new String[]{FIRST, SECOND, "primary:DotLab/DotTest-02","primary:Documents/测试/想法 02",
+                "primary:DotLab/Group/Notes","home:Work/Notes","home:Project","primary:Sandbox"})
+            equal(Target.match(AUTH,id).opaqueId,id);
+        equal(Target.match(AUTH, "primary:DotLab/Group/Notes").relative("DotLab", FILE),"Group/Notes/"+FILE);
+        equal(Target.match(AUTH, "primary:DotLab/Group/Notes").relative("Notes", FILE),FILE);
+        pass("custom local trees accepted, roots, traversal, cloud providers and private areas denied");
         Trial t = new Trial();
         equal(NoteEngine.check(t.req,t.disk,t.journal,false,false).code,APPROVAL_REQUIRED);
         equal(NoteEngine.check(t.req,null,t.journal,true,false).code,TARGET_DENIED);
@@ -234,7 +244,7 @@ public final class EngineTest {
         Path sentinel = Files.createTempFile(ROOT,"synthetic-other-",".md");
         Files.write(sentinel,new byte[]{42},APPEND);
         Files.createSymbolicLink(link.file(),sentinel);
-        link.expect(NOT_EMPTY);
+        link.expect(MISSING_OR_MOVED);
         equal(link.disk.reads,0);
         equal(Files.readAllBytes(sentinel)[0],(byte)42);
         pass("synthetic link outside selected folder untouched");
@@ -311,9 +321,11 @@ public final class EngineTest {
         Trial extra=new Trial();
         extra.expect(VERIFIED);
         Files.createFile(extra.disk.directory.resolve("second.md"));
-        extra.expect(MISSING_OR_MOVED);
-        equal(extra.disk.reads,1);
-        pass("additional item in single-note directory prevents reading");
+        Files.createDirectory(extra.disk.directory.resolve(".obsidian"));
+        extra.expect(REPLAY_VERIFIED);
+        equal(extra.disk.reads,2);
+        equal(extra.disk.writes,1);
+        pass("unrelated sibling and Obsidian metadata do not change verified note identity");
     }
 
     private static void adapter() throws Exception {

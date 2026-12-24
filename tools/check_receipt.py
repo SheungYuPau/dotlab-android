@@ -10,7 +10,7 @@ def check(request: str, receipt: str) -> str:
         raise ValueError("请求不是支持的单行测试文本")
     returned = re.fullmatch(
         r"(VERIFIED|REPLAY_VERIFIED|RECOVERED) (dot|chat|codex) ([A-Z0-9]{8}) bytes=([1-9][0-9]{0,3}) sha256=([0-9a-f]{64})"
-        r"(?: open=(OPEN_DISPATCHED|APP_UNAVAILABLE|APP_UNTRUSTED|APPROVAL_REQUIRED|OPEN_DENIED))?",receipt)
+        r"(?: open=(OPEN_DISPATCHED|APP_UNAVAILABLE|APP_UNTRUSTED|APPROVAL_REQUIRED|OPEN_DENIED|LOCATION_DENIED))?",receipt)
     if not returned: raise ValueError("未收到有效的成功回执")
     if (original[1],original[2]) != (returned[2],returned[3]):
         raise ValueError("来源标签或编号不一致")

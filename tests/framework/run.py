@@ -27,7 +27,7 @@ def pinned(repo: Path, prepare: bool):
             dest.parent.mkdir(parents=True, exist_ok=True)
             with tempfile.TemporaryDirectory(dir=dest.parent) as work:
                 part = Path(work) / "artifact"
-                subprocess.run(["curl", "-q", "-fsSL", "--max-time", "900", "--proto", "=https",
+                subprocess.run(["curl", "-q", "-fsSL", "--max-time", "900", "--retry", "4", "--proto", "=https",
                                 "--proto-redir", "=https", "-o", part, host+name], check=True)
                 verify(part, digest)
                 part.rename(dest)

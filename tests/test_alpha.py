@@ -1,10 +1,12 @@
 """Offline release gates. All GitHub, subprocess and download boundaries are fakes."""
 import copy
 import hashlib
+import io
 from pathlib import Path
 import sys
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
@@ -16,7 +18,7 @@ COMMIT, TAG_ID = "1" * 40, "2" * 40
 def remote_fixture():
     return {
         "user": {"login": alpha.OWNER},
-        alpha.API: {"full_name": alpha.REPO, "owner": {"type": "User"}, "fork": False,
+        alpha.API: {"full_name": alpha.REPO, "owner": {"type": "User", "login": alpha.OWNER}, "fork": False,
                     "visibility": "public", "default_branch": "main", "permissions": {"push": True}},
         alpha.API + "/commits/main": {"sha": COMMIT},
         alpha.API + "/git/ref/tags/" + alpha.TAG: {"object": {"type": "tag", "sha": TAG_ID}},
@@ -26,17 +28,20 @@ def remote_fixture():
                                "conclusion": "success", "id": 7, "html_url": "synthetic"}]},
         alpha.API + "/actions/runs/7/jobs": {"jobs": [
             {"name": name, "conclusion": "success"}
-            for name in ("Commit attribution", "Build and test", "Android framework")]},
+            for name in ("Commit attribution", "Build and test", "Android framework", "Private bridge and MCP")]},
     }
 
 
 class ReleaseTest(unittest.TestCase):
     def setUp(self):
-        parts = alpha.files(COMMIT, TAG_ID)
+        # The distributed source ZIP must be testable outside a Git checkout.
+        with patch.object(alpha, "archive", return_value=b"synthetic archive"):
+            parts = alpha.files(COMMIT, TAG_ID)
         self.checks = {k: hashlib.sha256(v).hexdigest() for k, v in parts.items()}
         self.checks[alpha.APK] = alpha.META["apkSha256"]
         self.public = {
-            "id": 87, "tag_name": alpha.TAG, "name": alpha.TITLE, "draft": False, "prerelease": True,
+            "id": 87, "author": {"login": alpha.OWNER}, "tag_name": alpha.TAG, "target_commitish": COMMIT,
+            "name": alpha.TITLE, "draft": False, "prerelease": True,
             "html_url": f"{alpha.PUBLIC}/tag/{alpha.TAG}",
             "body": (alpha.ROOT / "release/notes.md").read_text(encoding="utf-8"),
             "assets": [{"name": name, "state": "uploaded", "digest": "sha256:" + digest,
@@ -45,11 +50,31 @@ class ReleaseTest(unittest.TestCase):
         }
         self.draft = dict(self.public, draft=True)
 
+    def test_source_zip_reproduces_order_and_rejects_binary_paths_and_links(self):
+        first = b"100644 blob " + COMMIT.encode() + b"\tdocs/a.md\0"
+        second = b"100755 blob " + TAG_ID.encode() + b"\ttools/b.sh\0"
+        def generate(tree, *files):
+            with patch.object(alpha.subprocess, "check_output", side_effect=[tree, *files]):
+                return alpha.archive()
+        payload = generate(first + second, b"doc", b"check")
+        self.assertEqual(payload, generate(second + first, b"doc", b"check"))
+        with zipfile.ZipFile(io.BytesIO(payload)) as package:
+            self.assertEqual(package.namelist(), [f"DotLab-{alpha.TAG}/docs/a.md", f"DotLab-{alpha.TAG}/tools/b.sh"])
+            self.assertEqual(package.read(package.namelist()[1]), b"check")
+        for invalid in (first.replace(b"100644", b"120000"),
+                        first.replace(b"docs/a.md", b"../a.md"),
+                        first.replace(b"docs/a.md", b"private.pem"),
+                        first.replace(b"docs/a.md", b"build.apk")):
+            with self.assertRaises(SystemExit):
+                generate(invalid, b"synthetic")
+        with self.assertRaises(SystemExit):
+            generate(first, b"x\0x")
+
     def test_metadata_and_files(self):
-        self.assertEqual(len(self.checks), 5)
+        self.assertEqual(len(self.checks), 6)
         alpha.check_release(self.draft, True, self.checks)
         alpha.check_release(self.public, False, self.checks)
-        for changes in ({"draft": True}, {"prerelease": False}, {"tag_name": "v0.1.0"},
+        for changes in ({"author": {"login": "unexpected"}}, {"draft": True}, {"prerelease": False}, {"tag_name": "v0.2.0"},
                         {"body": "unexpected"}, {"html_url": "https://example.invalid"},
                         {"assets": self.public["assets"][1:]},
                         {"assets": self.public["assets"] * 2}):
@@ -69,7 +94,8 @@ class ReleaseTest(unittest.TestCase):
             alpha.remote(COMMIT, TAG_ID, True)
         for route, field, wrong in (
             ("user", "login", "other"), (alpha.API, "visibility", "private"),
-            (alpha.API, "owner", {"type": "Organization"}), (alpha.API, "fork", True),
+            (alpha.API, "owner", {"type": "Organization"}),
+            (alpha.API, "owner", {"type": "User", "login": "unexpected"}), (alpha.API, "fork", True),
             (alpha.API, "permissions", {"push": False}), (alpha.API + "/commits/main", "sha", "wrong"),
             (alpha.API + "/git/tags/" + TAG_ID, "object", {"type": "commit", "sha": TAG_ID}),
             (alpha.API + "/actions/runs/7/jobs", "jobs", []),
@@ -104,7 +130,7 @@ class ReleaseTest(unittest.TestCase):
 
     def test_existing_release_or_incomplete_draft_stops(self):
         paths = [Path(name) for name in self.checks]
-        for item in (self.public, dict(self.draft, assets=[])):
+        for item in (self.public, dict(self.draft, assets=[]), dict(self.draft, target_commitish=TAG_ID)):
             with patch.object(alpha, "api", return_value=[item]) as api, \
                     patch.object(alpha, "digest", side_effect=lambda p: self.checks[p.name]), \
                     patch.object(alpha.subprocess, "run") as run, self.assertRaises(SystemExit):

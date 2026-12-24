@@ -2,8 +2,8 @@
 # Builds a test-only APK from platform libraries. No network, Gradle, or signing service.
 set -euo pipefail
 umask 077
-if [[ $# -gt 1 || ( $# -eq 1 && $1 != --unsigned ) ]]; then
-  echo "Usage: bash tools/build.sh [--unsigned]" >&2
+if [[ $# -gt 1 || ( $# -eq 1 && $1 != --unsigned && $1 != --receiver ) ]]; then
+  echo "Usage: bash tools/build.sh [--unsigned | --receiver]" >&2
   exit 2
 fi
 cd "$(dirname "$0")/.."
@@ -20,9 +20,18 @@ tmp="$(mktemp -d out/build.XXXXXXXX)"
 trap 'python3 -c "import shutil,sys;shutil.rmtree(sys.argv[1])" "$tmp"' EXIT
 mkdir -p "$tmp"/{classes,dex}
 main=app/src/main
-"$bt/aapt2" compile --dir "$main/res" -o "$tmp/res.zip"
+output=out/DotLab
+if [[ ${1:-} == --receiver ]]; then
+  main=tests/receiver
+  output=out/Receiver
+fi
+resources=()
+if [[ -d "$main/res" ]]; then
+  "$bt/aapt2" compile --dir "$main/res" -o "$tmp/res.zip"
+  resources+=("$tmp/res.zip")
+fi
 "$bt/aapt2" link -I "$platform" --manifest "$main/AndroidManifest.xml" \
-  -o "$tmp/resources.apk" "$tmp/res.zip"
+  -o "$tmp/resources.apk" "${resources[@]}"
 find "$main/java" -name '*.java' | LC_ALL=C sort > "$tmp/sources"
 javac --release 8 -Xlint:all,-options -Werror -encoding UTF-8 -g:source,lines \
   -cp "$platform" -d "$tmp/classes" "@$tmp/sources"
@@ -41,9 +50,9 @@ with ZipFile(tmp/"resources.apk") as src, ZipFile(tmp/"combined.apk","w") as dst
 PY
 "$bt/zipalign" -f 4 "$tmp/combined.apk" "$tmp/aligned.apk"
 "$bt/zipalign" -c 4 "$tmp/aligned.apk"
-cp "$tmp/aligned.apk" out/DotLab-unsigned.apk
+cp "$tmp/aligned.apk" "${output}-unsigned.apk"
 if [[ ${1:-} == --unsigned ]]; then
-  sha256sum out/DotLab-unsigned.apk
+  sha256sum "${output}-unsigned.apk"
   exit 0
 fi
 # A new local disposable key per invocation. This is not an update or a release key.
@@ -51,17 +60,27 @@ set +x
 TEMP_PASS="$(python3 -c 'import secrets;print(secrets.token_hex(24))')"
 export TEMP_PASS
 keytool -genkeypair -keystore "$tmp/ephemeral.p12" -storetype PKCS12 -alias pilot \
-  -keyalg RSA -keysize 3072 -validity 90 -dname 'CN=DotLab local test only' \
+  -keyalg RSA -keysize 3072 -validity 365 -dname 'CN=DotLab local test only' \
   -storepass:env TEMP_PASS -keypass:env TEMP_PASS >/dev/null
 "$bt/apksigner" sign --ks "$tmp/ephemeral.p12" --ks-pass env:TEMP_PASS \
   --key-pass env:TEMP_PASS --v4-signing-enabled false \
-  --out out/DotLab-test.apk "$tmp/aligned.apk"
+  --out "${output}-test.apk" "$tmp/aligned.apk"
 unset TEMP_PASS
-"$bt/apksigner" verify --verbose --print-certs out/DotLab-test.apk
-"$bt/aapt2" dump permissions out/DotLab-test.apk > out/permissions.txt
-cat out/permissions.txt
-if grep -Eq '(uses-permission|^permission:)' out/permissions.txt; then
-  echo "Unexpected manifest permission" >&2
-  exit 2
+"$bt/apksigner" verify --verbose --print-certs "${output}-test.apk"
+if [[ ${1:-} == --receiver ]]; then
+  "$bt/aapt2" dump permissions "${output}-test.apk" > out/receiver-permissions.txt
+  if grep -q permission: out/receiver-permissions.txt; then exit 1; fi
+  sha256sum "${output}-test.apk"
+  exit 0
 fi
-sha256sum out/DotLab-unsigned.apk out/DotLab-test.apk
+"$bt/aapt2" dump permissions "${output}-test.apk" > out/permissions.txt
+cat out/permissions.txt
+python3 -I - <<'PY'
+import re
+from pathlib import Path
+text=Path("out/permissions.txt").read_text()
+found=re.findall(r"uses-permission: name='android\.permission\.([A-Z_]+)'",text)
+if sorted(found) != ["FOREGROUND_SERVICE","FOREGROUND_SERVICE_DATA_SYNC","INTERNET","POST_NOTIFICATIONS"] or text.count("uses-permission")!=4 or "\npermission:" in text:
+    raise SystemExit("Unexpected APK permissions")
+PY
+sha256sum "${output}-unsigned.apk" "${output}-test.apk"

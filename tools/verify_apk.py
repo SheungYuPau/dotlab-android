@@ -42,7 +42,11 @@ def contents(path, expected):
 def manifest(path):
     android_tool("zipalign", "-c", "4", path)
     perms = android_tool("aapt2", "dump", "permissions", path)
-    require(perms.strip() == "package: " + META["package"], "Unexpected package or permissions")
+    expected = ["INTERNET", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_DATA_SYNC", "POST_NOTIFICATIONS"]
+    require(META["package"] == "lab.dotbridge.pilot"
+            and perms.splitlines() == ["package: lab.dotbridge.pilot"] + [
+                f"uses-permission: name='android.permission.{p}'" for p in expected],
+            "Unexpected package or permissions")
     info = android_tool("aapt2", "dump", "badging", path).splitlines()
     prefix = ("package: name='{package}' versionCode='{versionCode}' "
               "versionName='{versionName}'").format(**META)
@@ -52,9 +56,19 @@ def manifest(path):
     for field in ("allowBackup", "debuggable", "usesCleartextTraffic"):
         require(re.search(r":" + field + r"\(0x[0-9a-f]+\)=false\b", xml),
                 "Missing safety flag " + field)
-    require(xml.count("E: activity ") == 1 and not re.search(
-        r"E: (service|receiver|activity-alias|uses-permission\S*) ", xml),
-        "Unexpected app entry point")
+    require(xml.count("E: activity ") == 3 and xml.count("E: service ") == 1
+            and xml.count("E: uses-permission ") == 4 and xml.count("E: queries ") == 1
+            and xml.count("E: provider ") == 1 and xml.count("E: package ") == 1
+            and xml.count("E: intent-filter ") == 2 and xml.count("E: action ") == 2
+            and not re.search(r"E: (receiver|activity-alias|uses-permission-.+?) ", xml),
+            "Unexpected component or manifest query")
+    for text in ("lab.dotbridge.MainActivity", "lab.dotbridge.ShareActivity", "lab.dotbridge.Pilot",
+                 "lab.dotbridge.TreePicker", "lab.dotbridge.BridgeService", "com.android.externalstorage.documents", "md.obsidian",
+                 "android.intent.action.MAIN", "android.intent.action.SEND", "text/plain"):
+        require(f'="{text}"' in xml, "Unexpected component, action or query")
+    require(re.findall(r":exported\(0x[0-9a-f]+\)=(true|false)", xml) == ["true", "true", "false", "false"]
+            and re.search(r":foregroundServiceType\(0x[0-9a-f]+\)=0x00000001\b", xml),
+            "Service must be private and limited to dataSync")
 
 
 def verify(unsigned, signed=None):
@@ -78,7 +92,7 @@ def verify(unsigned, signed=None):
     require(contents(signed, PAYLOAD | SIGNATURES) == original, "Signed payload differs")
     print("Signed SHA-256", digest(signed))
     print("APK v3 signer SHA-256", META["signerSha256"])
-    print("All four payloads match the rebuild. No manifest permissions.")
+    print("All four payloads match. Network, dataSync foreground service and notifications only.")
 
 
 if __name__ == "__main__":

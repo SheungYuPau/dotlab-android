@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Package, deliver or recheck only the original DotLab alpha. No signing or stable release."""
+"""Package, deliver or recheck only the reviewed DotLab Pilot prerelease. No signing or stable release."""
 import argparse
 import hashlib
+import io
 import json
+import re
+import zipfile
 import os
 from pathlib import Path
 import subprocess
@@ -14,9 +17,10 @@ from verify_apk import META, ROOT, digest, require, verify
 
 OWNER = "SheungYuPau"
 REPO = OWNER + "/dotlab-android"
-TAG = "v0.1.0-alpha.1"
+TAG = "v0.2.0-alpha.1"
 APK = f"DotLab-{TAG}.apk"
-TITLE = f"DotLab {TAG}"
+SOURCE = f"DotLab-{TAG}-source.zip"
+TITLE = f"DotLab Pilot {TAG}"
 API = "repos/" + REPO
 PUBLIC = f"https://github.com/{REPO}/releases"
 UNSIGNED = ROOT / "out/DotLab-unsigned.apk"
@@ -37,9 +41,33 @@ def source():
     return commit, git("rev-parse", ref)
 
 
+def archive():
+    """Only regular UTF-8 blobs in the tagged Git tree. Stable timestamps, no compression."""
+    tree = subprocess.check_output(["git", "--no-replace-objects", "ls-tree", "-rz", "HEAD"], cwd=ROOT)
+    result = io.BytesIO()
+    with zipfile.ZipFile(result, "w") as package:
+        for item in sorted(tree.rstrip(b"\0").split(b"\0"), key=lambda r: r.split(b"\t", 1)[1]):
+            meta, name = item.decode("utf-8").split("\t", 1)
+            mode, kind, sha = meta.split()
+            require(kind == "blob" and mode in ("100644", "100755"), "Only regular source files")
+            require(re.fullmatch(r"[A-Za-z0-9_.\-/]+", name)
+                    and not any(part in ("", ".", "..", ".git") for part in name.split("/"))
+                    and (name.endswith((".md", ".txt", ".sh", ".java", ".py", ".xml", ".sha256",
+                                        ".json", ".yml", ".lock")) or
+                         name in ("LICENSE", ".gitignore", ".gitattributes")), "Unreviewed source file type")
+            data = subprocess.check_output(["git", "--no-replace-objects", "cat-file", "blob", sha], cwd=ROOT)
+            require("\0" not in data.decode("utf-8"), "No binary files")
+            zi = zipfile.ZipInfo(f"DotLab-{TAG}/{name}", (1980, 1, 1, 0, 0, 0))
+            zi.create_system = 3
+            zi.external_attr = int(mode, 8) << 16
+            package.writestr(zi, data)
+    return result.getvalue()
+
+
 def files(commit, tag_id):
     info = dict(META, repository=REPO, commit=commit, tagObject=tag_id)
     parts = {
+        SOURCE: archive(),
         "BUILD.json": (json.dumps(info, indent=2, sort_keys=True) + "\n").encode(),
         "ACCEPTANCE.txt": (ROOT / "docs/ACCEPTANCE.txt").read_bytes(),
         "LICENSE.txt": (ROOT / "LICENSE").read_bytes(),
@@ -72,19 +100,19 @@ def api(path, *opts):
 
 def remote(commit, tag_id, publishing):
     repo = api(API)
-    require(repo["full_name"] == REPO and repo["owner"]["type"] == "User"
+    require(repo["full_name"] == REPO and repo["owner"]["type"] == "User" and repo["owner"]["login"] == OWNER
             and repo["visibility"] == "public" and not repo["fork"], "Unexpected repository")
     if publishing:
         require(api("user")["login"] == OWNER and repo["permissions"]["push"],
                 "Use the authorized personal owner account")
         require(repo["default_branch"] == "main" and api(API + "/commits/main")["sha"] == commit,
-                "Initial release must match main")
+                "The prerelease must match main")
     ref = api(API + "/git/ref/tags/" + TAG)["object"]
     require(ref["type"] == "tag" and ref["sha"] == tag_id, "Remote tag differs")
     target = api(API + "/git/tags/" + tag_id)["object"]
     require(target["type"] == "commit" and target["sha"] == commit, "Remote commit differs")
     runs = api(API + "/actions/workflows/ci.yml/runs?head_sha=" + commit + "&per_page=100")
-    required = {"Commit attribution", "Build and test", "Android framework"}
+    required = {"Commit attribution", "Build and test", "Android framework", "Private bridge and MCP"}
     for run in runs["workflow_runs"]:
         if (run["head_sha"] == commit and run["event"] in ("push", "workflow_dispatch")
                 and run["head_branch"] == TAG):
@@ -94,13 +122,13 @@ def remote(commit, tag_id, publishing):
                 print("CI", run["html_url"])
                 return
             break
-    raise SystemExit("No successful CI run with all three jobs on this tag")
+    raise SystemExit("No successful CI run with all four jobs on this tag")
 
 
 def check_release(release, draft, expected):
-    require(set(expected) == {APK, "ACCEPTANCE.txt", "BUILD.json", "LICENSE.txt", "SHA256SUMS.txt"},
-            "Five approved files are required")
-    require(release["tag_name"] == TAG and release["name"] == TITLE
+    require(set(expected) == {APK, SOURCE, "ACCEPTANCE.txt", "BUILD.json", "LICENSE.txt", "SHA256SUMS.txt"},
+            "Six approved files are required")
+    require(release.get("author",{}).get("login") == OWNER and release["tag_name"] == TAG and release["name"] == TITLE
             and release["prerelease"] is True and release["draft"] is draft,
             "Unexpected release state")
     require(release["body"].replace("\r\n", "\n").strip() ==
@@ -134,6 +162,7 @@ def publish(paths, commit):
                         "--latest=false", *paths], check=True)
         found = matching()
     require(len(found) == 1, "Check existing drafts before continuing")
+    require(found[0].get("target_commitish") == commit, "Draft target differs from the audited commit")
     check_release(found[0], True, expected)
     path = API + f"/releases/{int(found[0]['id'])}"
     # Publishing a draft is the only state transition this utility will perform.

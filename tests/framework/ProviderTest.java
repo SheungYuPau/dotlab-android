@@ -29,6 +29,8 @@ import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
+import org.robolectric.annotation.Implements;
+import org.robolectric.annotation.Implementation;
 import org.robolectric.shadow.api.Shadow;
 import org.robolectric.shadows.ShadowContentResolver;
 import org.robolectric.shadows.ShadowPackageManager;
@@ -39,11 +41,27 @@ import lab.dotbridge.NoteEngine.Result;
 
 /** A fresh synthetic DocumentsProvider on every run. Nothing is installed on a device. */
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk={29,34,35,36}, manifest=Config.NONE)
+@Config(sdk={29,34,35,36}, manifest=Config.NONE, shadows={ProviderTest.DescriptorStat.class})
 public class ProviderTest {
+    // Robolectric's fstat stub provides no useful inode/link count. Use the JVM's
+    // actual open descriptor in this Linux-only test. Production calls Os.fstat.
+    @Implements(android.system.Os.class)
+    public static class DescriptorStat {
+        @Implementation protected static android.system.StructStat fstat(java.io.FileDescriptor fd) {
+            try {
+                java.lang.reflect.Field number=java.io.FileDescriptor.class.getDeclaredField("fd");
+                number.setAccessible(true);
+                java.nio.file.Path ref=java.nio.file.Path.of("/proc/self/fd/"+number.getInt(fd));
+                java.util.Map<String,Object> m=Files.readAttributes(ref,"unix:dev,ino,nlink,mode,size");
+                return new android.system.StructStat((long)m.get("dev"),(long)m.get("ino"),
+                    (int)m.get("mode"),(int)m.get("nlink"),0,0,0L,(long)m.get("size"),0L,0L,0L,4096L,0L);
+            } catch (Exception e) { throw new AssertionError(e); }
+        }
+    }
+
     private static final String AUTH = "com.android.externalstorage.documents";
     private static final String TREE = "primary:Documents/DotLab/DotTest";
-    private static final String HANDLE = "synthetic:opaque";
+    private static final String HANDLE = TREE + "/Idea-A7K4N6P9.md";
     private static final String BODY = "虚构：月球图书馆每周三借出一朵云。";
     private static final String NAME = "Idea-A7K4N6P9.md";
     private static final String LINE = "dot A7K4N6P9 " + BODY;
@@ -54,7 +72,7 @@ public class ProviderTest {
 
     public static final class TestProvider extends DocumentsProvider {
         File file;
-        int creates;
+        int creates, otherEntries;
         String displayName = NAME;
         final List<String> opens = new ArrayList<>();
         boolean revoked, rename;
@@ -77,9 +95,23 @@ public class ProviderTest {
         @Override public Cursor queryChildDocuments(String parent, String[] projection, String order) {
             if (revoked) throw new SecurityException("simulated loss");
             assertEquals(TREE, parent);
-            return columns(false, projection, file.exists());
+            MatrixCursor result = columns(false, projection, file.exists());
+            for (int i=0; i<otherEntries; ++i) {
+                String label = i == 0 ? ".obsidian" : "Other-" + i;
+                MatrixCursor.RowBuilder entry = result.newRow();
+                for (String field : projection) {
+                    switch (field) {
+                        case Document.COLUMN_DOCUMENT_ID: entry.add(TREE + "/" + label); break;
+                        case Document.COLUMN_DISPLAY_NAME: entry.add(label); break;
+                        case Document.COLUMN_MIME_TYPE: entry.add(Document.MIME_TYPE_DIR); break;
+                        case Document.COLUMN_FLAGS: entry.add(0); break;
+                        default: throw new AssertionError("unexpected metadata field " + field);
+                    }
+                }
+            }
+            return result;
         }
-        private Cursor columns(boolean root, String[] projection, boolean present) {
+        private MatrixCursor columns(boolean root, String[] projection, boolean present) {
             MatrixCursor cursor = new MatrixCursor(projection);
             if (!present) return cursor;
             MatrixCursor.RowBuilder row = cursor.newRow();
@@ -158,7 +190,43 @@ public class ProviderTest {
         assertEquals(Code.REPLAY_VERIFIED, run(false).code);
         assertEquals(Code.REPLAY_VERIFIED, run(true).code);
         assertEquals(1,provider.creates);
-        assertEquals(List.of("wa", "r", "r", "r"), provider.opens);
+        assertEquals(1, java.util.Collections.frequency(provider.opens, "wa"));
+        assertEquals(10,java.util.Collections.frequency(provider.opens, "r"));
+    }
+
+    @Test public void fullFolderLeavesNoEmptyDocumentOrReservation() throws Exception {
+        provider.otherEntries = Workspace.MAX_ENTRIES;
+        assertEquals(Code.DIRECTORY_TOO_LARGE,run(false).code);
+        assertEquals(0,provider.creates);
+        assertFalse(provider.file.exists());
+        assertTrue(provider.opens.isEmpty());
+        provider.otherEntries--;
+        assertEquals(Code.VERIFIED,run(false).code);
+        assertEquals(Code.REPLAY_VERIFIED,run(true).code);
+        assertEquals(1,provider.creates);
+    }
+
+    @Test public void createOnlyTaskRespectsCapacityWithoutReadingCollisions() throws Exception {
+        Workspace.Command add = new Workspace.Command("ADDTASK1", Workspace.Op.CREATE,NAME,"",BODY);
+        try (LocalJournal journal = new LocalJournal(context)) {
+            Workspace workspace = new Workspace(SafFolder.bind(context,grant),journal,"fixture",
+                java.util.EnumSet.of(Workspace.Right.CREATE), new Workspace.Guard() {
+                    @Override public void check() {}
+                    @Override public String environment() { throw new AssertionError(); }
+                });
+            provider.otherEntries = Workspace.MAX_ENTRIES;
+            assertEquals(Code.DIRECTORY_TOO_LARGE,workspace.run(add).code);
+            assertEquals(0,provider.creates);
+            assertFalse(provider.file.exists());
+            provider.otherEntries--;
+            assertEquals(Code.VERIFIED,workspace.run(add).code);
+            assertEquals(Code.REPLAY_VERIFIED,workspace.run(add).code);
+            provider.opens.clear();
+            Workspace.Command collision = new Workspace.Command("ADDTASK2", Workspace.Op.CREATE,NAME,"",BODY);
+            assertEquals(Code.NOT_EMPTY,workspace.run(collision).code);
+            assertEquals(1,provider.creates);
+            assertTrue(provider.opens.isEmpty());
+        }
     }
 
     @Test public void cannotReadUnregisteredOrCreateOnReadOnly() throws Exception {
@@ -179,6 +247,22 @@ public class ProviderTest {
         assertEquals(0,provider.file.length());
     }
 
+    @Test public void cancellationAtMutationBoundariesCannotOverwrite() throws Exception {
+        SafFolder folder = SafFolder.bind(context,grant);
+        NoteEngine.Gate stopped = () -> { throw new NoteEngine.Problem(Code.CANCELLED); };
+        try { folder.create(NAME,stopped); fail(); }
+        catch (NoteEngine.Problem p) { assertEquals(Code.CANCELLED,p.code); }
+        assertEquals(0,provider.creates);
+        String id = folder.create(NAME);
+        try { folder.writeNew(id,NAME,new byte[]{65},stopped); fail(); }
+        catch (NoteEngine.Problem p) { assertEquals(Code.CANCELLED,p.code); }
+        assertEquals(1,provider.creates);
+        assertEquals(0,provider.file.length());
+        try { folder.writeNew(id,NAME,new byte[]{65}); fail(); }
+        catch (NoteEngine.Problem p) { assertEquals(Code.UNCERTAIN,p.code); }
+        assertEquals(0,provider.file.length());
+    }
+
     @Test public void revokedAndChangedFilesStopOpening() throws Exception {
         assertEquals(Code.VERIFIED,run(false).code);
         provider.revoked = true;
@@ -189,6 +273,6 @@ public class ProviderTest {
         assertEquals(Code.MISMATCH,changed.code);
         assertNull(changed.note);
         assertEquals("MISMATCH",changed.receipt());
-        assertEquals(List.of("wa","r","r"),provider.opens);
+        assertEquals(List.of("r","wa","r","r","r","r","r"),provider.opens);
     }
 }

@@ -1,26 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="lab.dotbridge" android:versionCode="1" android:versionName="0.1.0-test">
+    package="lab.dotbridge.pilot" android:versionCode="2" android:versionName="0.2.0-alpha.1">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <queries>
         <package android:name="md.obsidian" />
         <provider android:authorities="com.android.externalstorage.documents" />
     </queries>
-    <application android:label="试写 · DotLab" android:icon="@drawable/icon"
+    <application android:name="lab.dotbridge.Pilot" android:label="DotLab Pilot" android:icon="@drawable/icon"
         android:allowBackup="false" android:fullBackupContent="false"
         android:debuggable="false" android:usesCleartextTraffic="false"
         android:theme="@style/AppTheme">
-        <activity android:name=".MainActivity" android:exported="true"
-            android:excludeFromRecents="true" android:windowSoftInputMode="adjustResize">
+        <activity android:name="lab.dotbridge.MainActivity" android:exported="true"
+            android:launchMode="singleTask" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+        </activity>
+        <activity android:name="lab.dotbridge.ShareActivity" android:exported="true"
+            android:noHistory="true" android:taskAffinity="" android:theme="@android:style/Theme.NoDisplay">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+        <activity android:name="lab.dotbridge.TreePicker" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <service android:name="lab.dotbridge.BridgeService" android:exported="false"
+            android:foregroundServiceType="dataSync" android:stopWithTask="false" />
     </application>
 </manifest>
