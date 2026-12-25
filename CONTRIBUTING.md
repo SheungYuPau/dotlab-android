@@ -4,7 +4,7 @@
 
 A person must review, submit and take responsibility for each third-party contribution. Claude-generated automatic commits and commits crediting Claude as co-author are not accepted. Preserve truthful attribution and make only verifiable review claims. We do not require a routine declaration of AI use.
 
-The maintainer may explicitly authorize automation to publish a first-party prerelease. Its Git identity describes automation and makes no claim of personal review. This workflow rule does not change the [MIT license](LICENSE).
+The maintainer may explicitly authorize automation to publish a first-party prerelease. Its Git identity describes automation and makes no claim of personal review. This workflow rule is separate from [MITNC-1.0 with project rider R1](LICENSE).
 
 ## Before proposing a change
 

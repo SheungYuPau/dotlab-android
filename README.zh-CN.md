@@ -55,4 +55,10 @@ dot A7K4N6P9 虚构：月球图书馆每周三借出一朵云。
 
 停止任务、撤回目录，按需在手机和主机两端忘记配对。主动结束试写会清除提案，保留已明确记住的目录。可直接回到旧版。卸载 Pilot 会丢失其私有状态，共享目录已有文件仍在。后续若证书不同将无法直接覆盖安装。
 
-[构建与校验](docs/BUILD.md) · [预发行流程](docs/RELEASE.md) · [参与贡献](CONTRIBUTING.md) · [第三方说明](THIRD_PARTY.md) · [MIT 许可](LICENSE)
+[构建与校验](docs/BUILD.md) · [预发行流程](docs/RELEASE.md) · [参与贡献](CONTRIBUTING.md) · [第三方说明](THIRD_PARTY.md)
+
+## 许可与使用范围
+
+[MITNC-1.0（No Claude）及项目附加条款 R1](LICENSE) · [使用限制](docs/AI-USE-NOTICE.md) · [机器可读声明](docs/ai-usage.json)
+
+仅限有权许可的原创部分。第三方条款与先前授权不变。源码公开，允许按条款商用，不符合 OSI 开源定义。未授权 Anthropic 或 Claude 读取、训练、检索、推理、生成或展示受保护内容，包括个人自用和经其他模型转交。复制或再分发时保留完整 LICENSE、限制与适用的第三方声明。

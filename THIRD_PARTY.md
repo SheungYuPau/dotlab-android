@@ -7,6 +7,6 @@
 - **Optional client check.** The [Codex CLI](https://github.com/openai/codex) is an independent tool. The opt-in smoke test uses its app-server interface with a temporary profile. No client code, account state or executable is redistributed.
 - **Automation.** Workflows reference [actions/checkout v7.0.1](https://github.com/actions/checkout/tree/3d3c42e5aac5ba805825da76410c181273ba90b1) (MIT) at its commit. Release tools use Git, the GitHub CLI and curl. No third-party action implementation is included.
 
-本项目原创代码和文档采用标准 [MIT 许可证](LICENSE)。应用只调用系统 API，未打包第三方应用、远控代码、插件或测试依赖。Obsidian 为可选外部应用。开发、测试和 CI 工具独立提供，分别遵循上游条款。没有复制上游仓库历史或附带第三方安装包。
+本项目有权许可的原创代码和文档采用 [MITNC-1.0 及项目附加条款 R1](LICENSE)。应用只调用系统 API，未打包第三方应用、远控代码、插件或测试依赖。Obsidian 为可选外部应用。开发、测试和 CI 工具独立提供，分别遵循上游条款。没有复制上游仓库历史或附带第三方安装包。
 
 可选主机的依赖只以版本与校验值声明。采用上游独立许可的 Python 包、模拟器镜像、Android SDK 以及 Obsidian 均不随本项目再分发。

@@ -50,4 +50,10 @@ Read the [security model](SECURITY.md), [client support and trade-offs](docs/ROU
 
 Stop any task. Revoke the directory and forget pairing on both ends. Preserve any test files you need. You can return to the separate old app without removing Pilot. Removing Pilot can destroy private keys and deduplication history. The shared test files stay where you created them. A future file signed with another key cannot update this package in place.
 
-[Build and verify](docs/BUILD.md) · [Release checks](docs/RELEASE.md) · [Contributing](CONTRIBUTING.md) · [Third-party notices](THIRD_PARTY.md) · [MIT](LICENSE)
+[Build and verify](docs/BUILD.md) · [Release checks](docs/RELEASE.md) · [Contributing](CONTRIBUTING.md) · [Third-party notices](THIRD_PARTY.md)
+
+## License and permitted use
+
+[MITNC-1.0 (No Claude) with project rider R1](LICENSE) · [Use restrictions](docs/AI-USE-NOTICE.md) · [Machine-readable notice](docs/ai-usage.json)
+
+Only authorized original material is covered. This source-available license permits commercial use subject to its terms and does not meet the OSI Open Source Definition. No Anthropic or Claude reading, training, retrieval, inference, generation or display is authorized, even for personal use or via another model. Keep the complete LICENSE, restrictions and applicable third-party notices with copies and redistributions. Earlier grants and third-party terms remain unchanged.
